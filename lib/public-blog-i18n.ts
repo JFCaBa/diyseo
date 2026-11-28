@@ -3,15 +3,17 @@
  * It follows the site's content language (BrandProfile.contentLanguage), which
  * is free text: codes like "es" / "es-ES" and names like "Spanish" or
  * "Español (España)" all resolve to Spanish, and likewise "pt" / "pt-BR" /
- * "Português" to Portuguese. Anything else falls back to English.
+ * "Português" to Portuguese and "fr" / "fr-CA" / "Français" to French.
+ * Anything else falls back to English.
  *
  * public/embed.js keeps an ES5 copy of resolveBlogLocale; both are tested
  * against tests/fixtures/blog-locale-cases.ts.
  */
-export type BlogLocale = "en" | "es" | "pt";
+export type BlogLocale = "en" | "es" | "pt" | "fr";
 
 const SPANISH_NAMES = ["spanish", "español", "espanol", "castellano"];
 const PORTUGUESE_NAMES = ["portuguese", "português", "portugues"];
+const FRENCH_NAMES = ["french", "français", "francais"];
 
 function isLanguage(value: string, code: string, names: string[]) {
   return value === code || value.startsWith(`${code}-`) || value.startsWith(`${code}_`) || names.some((name) => value.startsWith(name));
@@ -22,6 +24,7 @@ export function resolveBlogLocale(contentLanguage: string | null | undefined): B
 
   if (isLanguage(value, "es", SPANISH_NAMES)) return "es";
   if (isLanguage(value, "pt", PORTUGUESE_NAMES)) return "pt";
+  if (isLanguage(value, "fr", FRENCH_NAMES)) return "fr";
   return "en";
 }
 
@@ -100,11 +103,30 @@ const STRINGS: Record<BlogLocale, BlogStrings> = {
     headerBlogLink: "Blog",
     sitemapLabel: "Mapa do site",
     feedDescription: (name) => `Artigos mais recentes de ${name}`
+  },
+  fr: {
+    blogTitle: (name) => `Blog de ${name}`,
+    indexDescription: (name) => `Lisez les derniers articles et actualités de ${name}.`,
+    eyebrow: "Blog",
+    // Readers shouldn't see the vendor name, so no "served from DIYSEO" here.
+    indexIntro: (name) => `Articles publiés par ${name}.`,
+    emptyTitle: "Aucun article publié pour le moment.",
+    emptyBody: "Revenez bientôt pour lire les nouvelles publications.",
+    backToBlog: "← Retour au blog",
+    backToIndex: "Retour à l’index du blog",
+    previous: "Précédent",
+    next: "Suivant",
+    articleNavLabel: "Navigation entre les articles",
+    published: (date) => `Publié le ${date}`,
+    viewingTranslation: (language) => `Traduction\u00a0: ${language}`,
+    headerBlogLink: "Blog",
+    sitemapLabel: "Plan du site",
+    feedDescription: (name) => `Derniers articles de ${name}`
   }
 };
 
-const DATE_LOCALE = { en: "en-US", es: "es-ES", pt: "pt-PT" } as const satisfies Record<BlogLocale, string>;
-const OG_LOCALE = { en: "en_US", es: "es_ES", pt: "pt_PT" } as const satisfies Record<BlogLocale, string>;
+const DATE_LOCALE = { en: "en-US", es: "es-ES", pt: "pt-PT", fr: "fr-FR" } as const satisfies Record<BlogLocale, string>;
+const OG_LOCALE = { en: "en_US", es: "es_ES", pt: "pt_PT", fr: "fr_FR" } as const satisfies Record<BlogLocale, string>;
 
 export function getBlogStrings(locale: BlogLocale): BlogStrings {
   return STRINGS[locale];

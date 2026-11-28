@@ -24,7 +24,8 @@ export const pt: Messages = {
     label: "Idioma",
     en: "English",
     es: "Español",
-    pt: "Português"
+    pt: "Português",
+    fr: "Français"
   },
   shell: {
     tagline: "Espaço de trabalho SEO auto-alojado",

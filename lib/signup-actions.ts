@@ -25,3 +25,8 @@ export async function startFreeTrialEs() {
 export async function startFreeTrialPt() {
   await startFreeTrialIn("pt");
 }
+
+/** The `/fr` CTAs: the app starts in French (euros too). */
+export async function startFreeTrialFr() {
+  await startFreeTrialIn("fr");
+}

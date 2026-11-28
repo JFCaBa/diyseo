@@ -31,7 +31,7 @@ test("pt is a UI locale: cookie, Accept-Language (pt-PT and pt-BR) and Intl", ()
   assert.equal(resolveUiLocale({ cookie: "pt", acceptLanguage: "en" }), "pt");
   assert.equal(resolveUiLocale({ acceptLanguage: "pt-PT,pt;q=0.9,en;q=0.8" }), "pt");
   assert.equal(resolveUiLocale({ acceptLanguage: "pt-BR" }), "pt");
-  assert.equal(resolveUiLocale({ acceptLanguage: "de,fr" }), "en");
+  assert.equal(resolveUiLocale({ acceptLanguage: "de,it" }), "en");
   assert.equal(uiLocaleCookie("pt", true)?.value, "pt");
   assert.equal(intlLocale("pt"), "pt-PT");
 });

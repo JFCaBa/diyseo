@@ -8,7 +8,7 @@ import { UI_LOCALES, type UiLocale } from "@/lib/i18n/locale";
 import { createT, formatPlanPrice, type MessageKey } from "@/lib/i18n/translate";
 import { LANDING_COPY, LANDING_CURRENCY, LANDING_PATH, LANGUAGE_NAME } from "@/lib/landing/copy";
 import { PLANS } from "@/lib/plans";
-import { startFreeTrial, startFreeTrialEs, startFreeTrialPt } from "@/lib/signup-actions";
+import { startFreeTrial, startFreeTrialEs, startFreeTrialFr, startFreeTrialPt } from "@/lib/signup-actions";
 import { firstSiteIdInWorkspace } from "@/lib/workspace-guards";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-landing-body" });
@@ -39,9 +39,9 @@ type LandingPageProps = {
   searchParams?: Promise<{ error?: string }>;
 };
 
-const SIGN_UP = { en: startFreeTrial, es: startFreeTrialEs, pt: startFreeTrialPt } satisfies Record<UiLocale, () => Promise<void>>;
+const SIGN_UP = { en: startFreeTrial, es: startFreeTrialEs, pt: startFreeTrialPt, fr: startFreeTrialFr } satisfies Record<UiLocale, () => Promise<void>>;
 
-/** The marketing landing: `/` (English, pounds), `/es` (Spanish) and `/pt` (Portuguese, both in euros). */
+/** The marketing landing: `/` (English, pounds), `/es` (Spanish), `/pt` (Portuguese) and `/fr` (French, all three in euros). */
 export async function LandingPage({ locale, searchParams }: LandingPageProps) {
   const session = await auth();
   const resolvedSearchParams = searchParams ? await searchParams : undefined;

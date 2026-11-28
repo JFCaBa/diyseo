@@ -260,13 +260,92 @@ const pt: LandingCopy = {
   footer: { label: "Rodapé", blog: "Blog", privacy: "Privacidade", terms: "Termos" }
 };
 
-export const LANDING_COPY: Record<UiLocale, LandingCopy> = { en, es, pt };
+const fr: LandingCopy = {
+  meta: {
+    title: "DIYSEO : soyez trouvé sur Google et dans les réponses de l’IA",
+    description:
+      "DIYSEO repère les recherches qui vous échappent et publie le contenu qui manque sur votre site, avec la voix de votre marque et sur votre propre domaine."
+  },
+  nav: {
+    main: "Principal",
+    loop: "Le cycle",
+    product: "Produit",
+    pricing: "Tarifs",
+    openWorkspace: "Ouvrir l’espace de travail",
+    signIn: "Se connecter",
+    startTrial: "Essai gratuit"
+  },
+  accessLimited: "Ce compte ne peut pas se connecter. Écrivez à info@diyseo.online si vous pensez que c’est une erreur.",
+  hero: {
+    eyebrow: "Pour les petites entreprises et les agences",
+    title: "Soyez trouvé sur Google et dans les réponses de l’IA.",
+    body: "DIYSEO repère les recherches qui vous échappent et publie le contenu qui manque sur votre site, avec la voix de votre marque et sur votre propre domaine. Ensuite, il transforme ce qui fonctionne en campagnes Meta et Google Ads, en pause jusqu’à ce que vous les approuviez.",
+    cta: "Commencer l’essai gratuit",
+    seePricing: "Voir les tarifs"
+  },
+  week: {
+    title: "Cette semaine sur votre site",
+    example: "Exemple",
+    items: [
+      { source: "Google", text: "Vous êtes en deuxième page pour « prix rénovation cuisine »" },
+      { source: "Réponses de l’IA", text: "ChatGPT cite vos concurrents à votre place sur 3 questions" },
+      { source: "Contenu", text: "Article rédigé dans votre ton, prêt à relire" },
+      { source: "Publicités", text: "Campagne préparée et en pause jusqu’à votre accord" }
+    ]
+  },
+  loop: {
+    title: "Chaque étape alimente la suivante.",
+    body: "Souscrire ces outils séparément dépasse facilement 300 € par mois, et il faudrait encore les relier à la main.",
+    steps: [
+      { title: "1. Mesurer", body: "Search Console, Bing, vitesse et exploration du site, et ce que les assistants IA disent de votre marque." },
+      { title: "2. Décider", body: "Opportunités, pages qui perdent du trafic et concurrents présents là où vous ne l’êtes pas." },
+      { title: "3. Publier", body: "Des articles dans votre ton sur votre propre domaine, avec WordPress ou un widget." },
+      { title: "4. Accélérer", body: "Ce qui fonctionne passe dans Meta et Google Ads, landing page comprise, sans rien dépenser avant votre accord." }
+    ]
+  },
+  modules: {
+    title: "Ce qui est inclus",
+    items: [
+      {
+        status: "Disponible",
+        title: "Blog avec IA",
+        body: "Des articles avec la voix de votre marque, publication automatique, traductions, WordPress et publication sur votre domaine."
+      },
+      { status: "Disponible", title: "Données SEO", body: "Search Console, Bing, PageSpeed et explorations du site, avec opportunités et contenus en déclin." },
+      { status: "Disponible", title: "Visibilité dans l’IA", body: "Ce que ChatGPT et Gemini disent à vos clients, et qui ils citent." },
+      {
+        status: "Disponible",
+        title: "Publicités",
+        body: "Campagnes Meta et Google avec textes, images et landing page. Toujours en pause jusqu’à votre accord."
+      }
+    ],
+    footnote: "Connectez vos données à Claude, ChatGPT ou Codex et interrogez-les sur votre site avec des chiffres réels."
+  },
+  pricing: {
+    title: "Des tarifs simples",
+    intro: "7 jours d’essai gratuit, sans carte bancaire. Ensuite, vous choisissez une offre. Prix en euros, TVA applicable incluse.",
+    periodLabel: "Période de facturation",
+    monthly: "Mensuel",
+    annual: "Annuel, économisez 20 %",
+    featured: "Le meilleur choix pour les petites entreprises",
+    perMonth: " /mois",
+    cta: "Essai gratuit"
+  },
+  start: {
+    title: "Essayez gratuitement pendant 7 jours",
+    body: "Connectez-vous avec Google et commencez avec les limites de l’offre Pro. Sans carte bancaire. Choisissez une offre quand vous voulez.",
+    cta: "Commencer l’essai gratuit"
+  },
+  footer: { label: "Pied de page", blog: "Blog", privacy: "Confidentialité", terms: "Conditions" }
+};
+
+export const LANDING_COPY: Record<UiLocale, LandingCopy> = { en, es, pt, fr };
 
 /** Each language named in itself, for the landing header links to the other landings. */
-export const LANGUAGE_NAME: Record<UiLocale, string> = { en: "English", es: "Español", pt: "Português" };
+export const LANGUAGE_NAME: Record<UiLocale, string> = { en: "English", es: "Español", pt: "Português", fr: "Français" };
 
 /** Landing path of each language; `/` is the English original and the x-default. */
-export const LANDING_PATH: Record<UiLocale, string> = { en: "/", es: "/es", pt: "/pt" };
+export const LANDING_PATH: Record<UiLocale, string> = { en: "/", es: "/es", pt: "/pt", fr: "/fr" };
 
-/** Each landing sells in one currency: pounds on `/`, euros on `/es` and `/pt`. */
-export const LANDING_CURRENCY = { en: "gbp", es: "eur", pt: "eur" } as const satisfies Record<UiLocale, "gbp" | "eur">;
+/** Each landing sells in one currency: pounds on `/`, euros on `/es`, `/pt` and `/fr`. */
+export const LANDING_CURRENCY = { en: "gbp", es: "eur", pt: "eur", fr: "eur" } as const satisfies Record<UiLocale, "gbp" | "eur">;

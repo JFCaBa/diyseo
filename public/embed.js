@@ -40,7 +40,8 @@
     var normalized = typeof value === "string" ? value.trim().toLowerCase() : "";
     var languages = [
       { code: "es", names: ["spanish", "español", "espanol", "castellano"] },
-      { code: "pt", names: ["portuguese", "português", "portugues"] }
+      { code: "pt", names: ["portuguese", "português", "portugues"] },
+      { code: "fr", names: ["french", "français", "francais"] }
     ];
 
     for (var l = 0; l < languages.length; l++) {
@@ -86,10 +87,19 @@
       loadingArticle: "A carregar o artigo...",
       articleNotFound: "Artigo não encontrado.",
       articleError: "Não foi possível carregar este artigo."
+    },
+    fr: {
+      articles: "Articles",
+      loadingArticles: "Chargement des articles...",
+      noArticles: "Aucun article publié pour le moment pour {name}.",
+      articlesError: "Impossible de charger les articles pour le moment.",
+      loadingArticle: "Chargement de l’article...",
+      articleNotFound: "Article introuvable.",
+      articleError: "Impossible de charger cet article pour le moment."
     }
   };
 
-  var DATE_LOCALES = { en: "en-US", es: "es-ES", pt: "pt-PT" };
+  var DATE_LOCALES = { en: "en-US", es: "es-ES", pt: "pt-PT", fr: "fr-FR" };
 
   function text(key) {
     return STRINGS[resolveLocale(widgetConfig.contentLanguage)][key];

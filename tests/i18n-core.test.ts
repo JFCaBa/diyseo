@@ -41,11 +41,12 @@ test("a tampered cookie is ignored and Accept-Language decides", () => {
 });
 
 test("Accept-Language without a cookie", () => {
-  const cases: Array<[string | null | undefined, "en" | "es"]> = [
+  const cases: Array<[string | null | undefined, "en" | "es" | "fr"]> = [
     ["es-ES,es;q=0.9", "es"],
     ["es-419", "es"],
     ["en-GB,es;q=0.8", "en"],
-    ["fr-FR,es;q=0.5", "es"],
+    ["de-DE,es;q=0.5", "es"],
+    ["fr-FR,es;q=0.5", "fr"],
     ["en;q=0.5,es;q=0.9", "es"],
     ["es;q=0,en;q=0.1", "en"],
     ["*", "en"],

@@ -3,7 +3,7 @@ import { LANDING_PATH } from "@/lib/landing/copy";
 
 export const XML_HEAD = '<?xml version="1.0" encoding="UTF-8"?>';
 
-/** Every landing (`/`, `/es`, `/pt`), each carrying the full hreflang set (same pairs as the pages' own alternates). */
+/** Every landing (`/`, `/es`, `/pt`, `/fr`), each carrying the full hreflang set (same pairs as the pages' own alternates). */
 export function landingSitemapXml(appUrl: string): string {
   const url = (path: string) => `${appUrl}${path}`;
   const alternates = [...UI_LOCALES.map((l) => [l, LANDING_PATH[l]]), ["x-default", LANDING_PATH.en]]

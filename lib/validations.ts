@@ -4,6 +4,7 @@ import { isPlanId, type PlanId } from "@/lib/plans";
 import { SEARCH_COUNTRY_OPTIONS, SEARCH_LANGUAGE_OPTIONS } from "@/lib/search-locale";
 import { TRANSLATION_LANGUAGE_OPTIONS } from "@/lib/translations";
 import { SOCIAL_LIMITS, countHashtags } from "@/lib/social/limits";
+import { PLACEHOLDER_DOMAIN_MESSAGE, isPlaceholderDomain } from "@/lib/site-domain";
 
 function normalizeGeneratedText(value: string) {
   return value.trim().replace(/\s+/g, " ");
@@ -43,10 +44,22 @@ const GeneratedKeywordSchema = z
       })
   );
 
+const siteNameSchema = z.string().min(2, "Name must be at least 2 characters").max(50);
+const siteDomainSchema = z
+  .string()
+  .url("Must be a valid URL (e.g., https://yourdomain.com)")
+  .refine((domain) => /^https?:\/\/[^/?#:@]+(:\d+)?([/?#]|$)/i.test(domain), "Must be a valid URL (e.g., https://yourdomain.com)")
+  .refine((domain) => !isPlaceholderDomain(domain), PLACEHOLDER_DOMAIN_MESSAGE);
+
 export const CreateSiteSchema = z.object({
-  name: z.string().min(2, "Name must be at least 2 characters").max(50),
-  domain: z.string().url("Must be a valid URL (e.g., https://example.com)"),
+  name: siteNameSchema,
+  domain: siteDomainSchema,
   contentLanguage: z.string().min(2, "Content language is required").max(50).default("en")
+});
+
+export const UpdateSiteSchema = z.object({
+  name: siteNameSchema,
+  domain: siteDomainSchema
 });
 
 export const UpdateBrandDNASchema = z.object({
@@ -346,6 +359,7 @@ export const AtomRouteParamsSchema = z.object({
 });
 
 export type CreateSiteInput = z.infer<typeof CreateSiteSchema>;
+export type UpdateSiteInput = z.infer<typeof UpdateSiteSchema>;
 export type BrandDNAInput = z.infer<typeof UpdateBrandDNASchema>;
 export type GenerateArticleRequestInput = z.infer<typeof GenerateArticleRequestSchema>;
 export type GeneratedArticleInput = z.infer<typeof GeneratedArticleSchema>;

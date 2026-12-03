@@ -28,6 +28,12 @@ export const es: Messages = {
     fr: "Français"
   },
   shell: {
+    domainNotice: {
+      title: "Pon el dominio de tu web",
+      owner: "No se pueden generar artículos hasta que este sitio tenga su dominio real. Ahora tiene el de ejemplo.",
+      member: "No se pueden generar artículos hasta que este sitio tenga su dominio real. Pídele al dueño del espacio de trabajo que lo ponga.",
+      link: "Poner el dominio"
+    },
     tagline: "Espacio de trabajo SEO autoalojado",
     managing: "Gestionando {name}",
     viewBlog: "Ver blog",
@@ -189,6 +195,7 @@ export const es: Messages = {
       markInstalled: "Marcar como instalado"
     },
     proxy: {
+      setDomainFirst: "Primero pon el dominio de tu web en Ajustes; la configuración del proxy se genera para él.",
       title: "Proxy inverso",
       descBefore: "Tu servidor obtiene el blog de DIYSEO y lo sirve en",
       descAfter:
@@ -249,6 +256,7 @@ export const es: Messages = {
       failed: "La exportación ha fallado. Inténtalo de nuevo."
     },
     verifyResult: {
+      setDomain: "Pon el dominio de tu web en Ajustes antes de verificar.",
       tooManyChecks: "Demasiadas comprobaciones. Espera un minuto e inténtalo de nuevo.",
       siteNotFound: "Sitio no encontrado.",
       invalidHost: "El dominio del sitio debe ser un nombre de dominio público (por ejemplo client.com) para poder verificarlo.",
@@ -680,6 +688,18 @@ export const es: Messages = {
       emailPlaceholder: "usuario@ejemplo.com",
       cancel: "Cancelar"
     },
+    edit: {
+      open: "Editar",
+      title: "Editar sitio",
+      description: "El nombre y la dirección de tu web. Los artículos enlazan a este dominio.",
+      nameLabel: "Nombre del sitio",
+      domainLabel: "Dominio de la web",
+      domainPlaceholder: "https://tudominio.com",
+      domainChangeNote: "Si cambias el dominio, se reinician la verificación del proxy y la propiedad de Search Console.",
+      cancel: "Cancelar",
+      save: "Guardar",
+      saving: "Guardando..."
+    },
     social: {
       eyebrow: "Cuentas sociales",
       title: "Página de Facebook e Instagram",
@@ -792,6 +812,7 @@ export const es: Messages = {
     }
   },
   analytics: {
+    serpSetDomain: "Pon el dominio de tu web en Ajustes para comprobar posiciones en vivo.",
     title: "Analítica",
     description: "Sigue el rendimiento SEO verificado de {site} con datos en vivo de Google Search Console.",
     openKeywords: "Abrir palabras clave",
@@ -1003,6 +1024,7 @@ export const es: Messages = {
     sitesLimitOther: "Tu plan {plan} incluye {limit} sitios. Mejora tu plan en /billing para añadir más."
   },
   notices: {
+    siteUpdated: "Sitio actualizado.",
     articleDeleted: "Artículo eliminado.",
     articlePublished: "Artículo publicado.",
     articleUnpublished: "Artículo despublicado.",
@@ -1058,7 +1080,10 @@ export const es: Messages = {
     numberMax100: "El número debe ser menor o igual que 100",
     generatedKeywordsShape: "Las palabras clave generadas deben ser frases cortas de 2 a 5 palabras.",
     siteNameMin: "El nombre debe tener al menos 2 caracteres",
-    siteDomainUrl: "Debe ser una URL válida (p. ej., https://example.com)",
+    siteDomainUrl: "Debe ser una URL válida (p. ej., https://tudominio.com)",
+    sitePlaceholderDomain: "Usa el dominio real de tu web, no uno de ejemplo.",
+    siteDomainRequired: "Pon el dominio de tu web en Ajustes antes de generar artículos.",
+    siteEditOwnerOnly: "Solo el dueño del espacio de trabajo puede editar sitios.",
     contentLanguageRequired: "El idioma del contenido es obligatorio",
     invalidArticleId: "ID de artículo no válido",
     invalidSiteId: "ID de sitio no válido",

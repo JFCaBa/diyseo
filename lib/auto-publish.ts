@@ -4,6 +4,7 @@ import { generateKeywordSuggestionsForSite, saveGeneratedArticleForSite } from "
 import { assertHasArticleCredit } from "@/lib/quota";
 import { generateAndSaveArticleCoverImage } from "@/lib/generate-cover-image";
 import { prisma } from "@/lib/prisma";
+import { assertRealDomain, withRealDomain } from "@/lib/site-domain";
 
 type KeywordCandidate = {
   id: string;
@@ -94,6 +95,7 @@ export async function generateNextAutoArticleForSite(siteId: string) {
     where: { id: siteId },
     select: {
       id: true,
+      domain: true,
       workspaceId: true,
       autoPublishEnabled: true,
       requireReview: true
@@ -103,6 +105,8 @@ export async function generateNextAutoArticleForSite(siteId: string) {
   if (!site) {
     throw new Error("Site not found.");
   }
+
+  assertRealDomain(site.domain);
 
   // Before the keyword-suggestion call, which also spends AI tokens.
   await assertHasArticleCredit(site.workspaceId);
@@ -173,7 +177,8 @@ function getStartOfCurrentUtcDay(referenceDate = new Date()) {
 export async function runAutoPublishScheduler(maxArticlesPerRun = AUTO_PUBLISH_MAX_ARTICLES_PER_RUN) {
   const weekStart = getStartOfCurrentUtcWeek();
   const dayStart = getStartOfCurrentUtcDay();
-  const sites = await prisma.siteProject.findMany({
+  // Sites still on the sign-up placeholder domain wait until the owner sets the real one.
+  const sites = withRealDomain(await prisma.siteProject.findMany({
     where: {
       autoPublishEnabled: true
     },
@@ -183,9 +188,10 @@ export async function runAutoPublishScheduler(maxArticlesPerRun = AUTO_PUBLISH_M
     select: {
       id: true,
       name: true,
-      articlesPerWeek: true
+      articlesPerWeek: true,
+      domain: true
     }
-  });
+  }));
 
   const weeklyAutoCounts = await prisma.article.groupBy({
     by: ["siteProjectId"],

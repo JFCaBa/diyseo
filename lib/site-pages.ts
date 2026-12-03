@@ -3,6 +3,8 @@
  * Everything here fails soft: no sitemap (or any error) means "only the home page".
  */
 
+import { siteOrigin } from "@/lib/site-domain";
+
 export const MAX_SITE_PAGES = 60;
 const MAX_CHILD_SITEMAPS = 3;
 const MAX_SITEMAP_BYTES = 2_000_000;
@@ -35,23 +37,7 @@ export function isPrivateAddress(ip: string): boolean {
 
 const bareHost = (host: string) => host.toLowerCase().replace(/^www\./, "");
 
-/** https origin for a site's domain field ("example.com" or "https://example.com/"), or null if it is not a public host. */
-export function siteOrigin(domain: string): string | null {
-  const raw = domain.trim();
-  if (!raw) return null;
-  let url: URL;
-  try {
-    url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`);
-  } catch {
-    return null;
-  }
-  const host = url.hostname.toLowerCase();
-  const isIp = /^[\d.]+$/.test(host) || host.includes(":") || host.startsWith("[");
-  if (isIp || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || !host.includes(".")) {
-    return null;
-  }
-  return `https://${host}`;
-}
+export { siteOrigin } from "@/lib/site-domain";
 
 /** "https://site/a/b/" → "https://site/a/b"; the root stays "https://site/". Query and hash are dropped. */
 export function normalizePageUrl(url: URL): string {

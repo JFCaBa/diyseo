@@ -14,6 +14,7 @@ import { effectivePlan } from "@/lib/entitlements";
 import { getT } from "@/lib/i18n/server";
 import { prisma } from "@/lib/prisma";
 import { satelliteGrant } from "@/lib/satellite-entitlements";
+import { isPlaceholderDomain } from "@/lib/site-domain";
 import { satelliteGroups } from "@/lib/sso/satellite-links";
 
 export const dynamic = "force-dynamic";
@@ -37,7 +38,7 @@ export default async function SiteLayout({ children, params }: SiteLayoutProps) 
   const [currentSite, sites, workspace, membership] = await Promise.all([
     prisma.siteProject.findFirst({
       where: { id: siteId, workspaceId },
-      select: { id: true, name: true }
+      select: { id: true, name: true, domain: true }
     }),
     prisma.siteProject.findMany({
       where: { workspaceId },
@@ -102,6 +103,22 @@ export default async function SiteLayout({ children, params }: SiteLayoutProps) 
             </div>
           </div>
         </header>
+        {isPlaceholderDomain(currentSite.domain) ? (
+          <div role="status" className="border-b border-amber-200 bg-amber-50 px-6 py-3 text-sm text-amber-800">
+            <p className="font-semibold">{t("shell.domainNotice.title")}</p>
+            <p className="mt-1">
+              {isOwner ? t("shell.domainNotice.owner") : t("shell.domainNotice.member")}
+              {isOwner ? (
+                <>
+                  {" "}
+                  <Link href={`/${siteId}/settings`} className="font-semibold underline">
+                    {t("shell.domainNotice.link")}
+                  </Link>
+                </>
+              ) : null}
+            </p>
+          </div>
+        ) : null}
         </BlogOnly>
         <main className="min-w-0 flex-1 px-6 py-8">{children}</main>
       </div>

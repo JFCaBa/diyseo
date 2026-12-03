@@ -7,6 +7,7 @@ import { verifyProxy } from "@/lib/install-methods/verify-proxy";
 import { prisma } from "@/lib/prisma";
 import { createFixedWindowLimiter } from "@/lib/rate-limit";
 import { denyUnlessSiteOwner } from "@/lib/site-access";
+import { isPlaceholderDomain } from "@/lib/site-domain";
 
 export const dynamic = "force-dynamic";
 
@@ -40,14 +41,19 @@ export async function POST(_request: Request, context: RouteContext) {
     return NextResponse.json({ error: t("install.verifyResult.siteNotFound") }, { status: 404 });
   }
 
+  if (isPlaceholderDomain(site.domain)) {
+    return NextResponse.json({ ok: false, message: t("install.verifyResult.setDomain") }, { status: 400 });
+  }
+
   const host = formatSiteHost(site.domain, "");
   const result = await verifyProxy(host, siteId);
 
   if (result.ok) {
     const now = new Date();
 
-    await prisma.siteProject.update({
-      where: { id: siteId },
+    // Only if the domain is still the one just checked: an edit meanwhile cleared the verification on purpose.
+    await prisma.siteProject.updateMany({
+      where: { id: siteId, domain: site.domain },
       data: { proxyVerifiedAt: now, widgetInstalledAt: site.widgetInstalledAt ?? now }
     });
   }

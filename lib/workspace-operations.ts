@@ -3,11 +3,13 @@ import { listSearchConsolePropertiesForUser } from "@/lib/google-search-console"
 import { renderMarkdownToHtml } from "@/lib/markdown";
 import { prisma } from "@/lib/prisma";
 import { withSiteSlot } from "@/lib/quota";
+import { domainChangeResets } from "@/lib/site-domain";
 import { generatePublishingApiKey } from "@/lib/site-publishing-api";
 import type {
   BrandDNAInput,
   CreateArticleInput,
   CreateSiteInput,
+  UpdateSiteInput,
   UpdateArticleInput,
   UpdateAutoPublishSettingsInput,
   UpdateSearchLocaleDefaultsInput,
@@ -37,6 +39,24 @@ export async function createSiteInWorkspace(workspaceId: string, data: CreateSit
       }
     })
   );
+}
+
+export const EDIT_OWNER_ONLY = "Only the workspace owner can edit sites.";
+export const SITE_UPDATED = "Site updated.";
+
+/** Renames a site and/or moves it to another domain; a new host clears what was verified for the old one. */
+export async function updateSiteInWorkspace(workspaceId: string, siteId: string, data: UpdateSiteInput) {
+  return prisma.$transaction(async (tx) => {
+    const site = await tx.siteProject.findFirst({ where: { id: siteId, workspaceId }, select: { name: true, domain: true, searchConsolePropertyUrl: true } });
+    if (!site) return null;
+
+    await tx.siteProject.updateMany({
+      where: { id: siteId, workspaceId },
+      data: { name: data.name, domain: data.domain, ...domainChangeResets(site.domain, data.domain, site.searchConsolePropertyUrl) }
+    });
+
+    return { siteName: data.name };
+  });
 }
 
 export const TRANSFER_OWNER_ONLY = "Only the workspace owner can transfer sites.";

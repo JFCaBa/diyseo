@@ -8,6 +8,7 @@ import { localizeExportError } from "@/lib/install-methods/localize";
 import { formatSiteHost, isVerifiableHost } from "@/lib/install-methods/site-host";
 import { prisma } from "@/lib/prisma";
 import { denyUnlessSiteOwner } from "@/lib/site-access";
+import { isPlaceholderDomain } from "@/lib/site-domain";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -55,7 +56,7 @@ export async function POST(_request: Request, context: RouteContext) {
 
     const host = formatSiteHost(site.domain, "");
 
-    if (!isVerifiableHost(host)) {
+    if (!isVerifiableHost(host) || isPlaceholderDomain(site.domain)) {
       return NextResponse.json({ error: t("install.exportResult.setDomain") }, { status: 400 });
     }
 

@@ -21,6 +21,7 @@ import {
   SEARCH_LOCALE_OPTIONS
 } from "@/lib/search-locale";
 import { runLiveSerpCheck } from "@/lib/serper";
+import { isPlaceholderDomain } from "@/lib/site-domain";
 import { localizeProviderError } from "@/lib/analytics-errors";
 import { getLocalizeMessage, getT, getUiLocale } from "@/lib/i18n/server";
 import { formatDate, formatNumber, type T } from "@/lib/i18n/translate";
@@ -230,7 +231,9 @@ export default async function AnalyticsPage({ params, searchParams }: AnalyticsP
     }
   }
 
-  if (serpKeyword) {
+  const serpNeedsDomain = isPlaceholderDomain(site.domain);
+
+  if (serpKeyword && !serpNeedsDomain) {
     try {
       liveSerpCheck = await runLiveSerpCheck(
         serpKeyword,
@@ -589,7 +592,9 @@ export default async function AnalyticsPage({ params, searchParams }: AnalyticsP
 
         {serpKeyword ? (
           <div className="mt-5 rounded-[1.5rem] border border-line bg-mist/60 p-5">
-            {liveSerpCheckError ? (
+            {serpNeedsDomain ? (
+              <p className="text-sm text-red-600">{t("analytics.serpSetDomain")}</p>
+            ) : liveSerpCheckError ? (
               <p className="text-sm text-red-600">
                 {liveSerpCheckError === "SERPER_API_KEY is not configured."
                   ? t("analytics.serpNotConfigured")

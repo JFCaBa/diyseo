@@ -7,6 +7,7 @@ import { useLocale, useT } from "@/components/i18n-provider";
 import { formatDate } from "@/lib/i18n/translate";
 import { buildApacheConfig, buildNginxConfig, buildWorkerScript } from "@/lib/install-methods/proxy-configs";
 import { formatSiteHost } from "@/lib/install-methods/site-host";
+import { isPlaceholderDomain } from "@/lib/site-domain";
 
 type Platform = "cloudflare" | "nginx" | "apache";
 
@@ -74,6 +75,15 @@ export function InstallReverseProxyPanel({ baseUrl, siteId, siteDomain, proxyVer
     } finally {
       setChecking(false);
     }
+  }
+
+  if (isPlaceholderDomain(siteDomain)) {
+    return (
+      <div className="mt-4 rounded-2xl border border-line bg-white/90 p-4">
+        <h4 className="text-sm font-semibold text-ink">{t("install.proxy.title")}</h4>
+        <p className="mt-1 text-sm text-amber-700">{t("install.proxy.setDomainFirst")}</p>
+      </div>
+    );
   }
 
   return (

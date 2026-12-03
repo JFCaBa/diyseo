@@ -26,6 +26,7 @@ import {
   CreateSiteSchema,
   DeleteSiteSchema,
   TransferSiteSchema,
+  UpdateSiteSchema,
   ToggleArticleStatusSchema,
   UpdateAutoPublishSettingsSchema,
   UpdateSearchLocaleDefaultsSchema,
@@ -39,10 +40,14 @@ import {
   RevokePublishingApiKeySchema,
   parseWaitlistForm
 } from "@/lib/validations";
+import { DomainRequiredError } from "@/lib/site-domain";
 import { requireOwner, requireWorkspace } from "@/lib/workspace-context";
 import { isNotFoundError, requireArticleInSite, requireSiteInWorkspace } from "@/lib/workspace-guards";
 import {
   TRANSFER_OWNER_ONLY,
+  EDIT_OWNER_ONLY,
+  SITE_UPDATED,
+  updateSiteInWorkspace,
   assignKeywordInWorkspace,
   createArticleInWorkspace,
   createKeywordInWorkspace,
@@ -267,6 +272,43 @@ export async function transferSite(
   revalidatePath(`/${siteId}/calendar`);
 
   return { success: (await getT())("settings.transferred", { siteName: result.siteName, email: parsed.data.email }) };
+}
+
+export async function updateSite(
+  siteId: string,
+  _prevState: ActionState,
+  formData: FormData
+): Promise<ActionState> {
+  const owner = await requireOwner().catch((error: Error) => error);
+
+  if (owner instanceof Error) {
+    if (owner.message === "Forbidden") {
+      return { error: EDIT_OWNER_ONLY };
+    }
+
+    throw owner;
+  }
+
+  const parsed = UpdateSiteSchema.safeParse({
+    name: typeof formData.get("name") === "string" ? formData.get("name")!.toString().trim() : "",
+    domain: typeof formData.get("domain") === "string" ? formData.get("domain")!.toString().trim() : ""
+  });
+
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Invalid site data." };
+  }
+
+  const result = await updateSiteInWorkspace(owner.workspaceId, siteId, parsed.data);
+
+  if (!result) {
+    return { error: "Site not found." };
+  }
+
+  revalidatePath("/settings");
+  revalidatePath(`/${siteId}`, "layout");
+  revalidatePath(`/blog/${siteId}`, "layout");
+
+  return { success: SITE_UPDATED };
 }
 
 export async function deleteSite(
@@ -687,6 +729,10 @@ export async function generateNextAutoArticle(
       generatedArticle: result.article
     };
   } catch (error) {
+    if (error instanceof DomainRequiredError) {
+      return { error: error.message };
+    }
+
     if (isQuotaError(error)) {
       return { error: await quotaMessage(error) };
     }

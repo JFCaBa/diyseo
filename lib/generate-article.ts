@@ -5,6 +5,7 @@ import { commitArticleCredit, releaseArticleCredit, reserveArticleCredit } from 
 import { renderMarkdownToHtml } from "@/lib/markdown";
 import { normalizeArticleHeadings } from "@/lib/article-headings";
 import { sanitizeInternalLinks } from "@/lib/internal-links";
+import { assertRealDomain } from "@/lib/site-domain";
 import { fetchSitePages, siteOrigin } from "@/lib/site-pages";
 import { GenerateArticleRequestSchema } from "@/lib/validations";
 import type { ArticleGenerationSource, ArticleStatus } from "@prisma/client";
@@ -43,6 +44,9 @@ async function getSiteGenerationContext(siteId: string) {
   if (!site) {
     throw new Error("Site not found.");
   }
+
+  // Before any credit is reserved or the AI is called: articles link to this domain.
+  assertRealDomain(site.domain);
 
   if (!site.brandProfile) {
     throw new Error("Brand profile is missing for this site.");

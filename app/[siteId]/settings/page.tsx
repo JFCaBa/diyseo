@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { SiteAutoPublishForm } from "@/components/site-auto-publish-form";
 import { SiteDeleteForm } from "@/components/site-delete-form";
+import { SiteEditForm } from "@/components/site-edit-form";
 import { SiteSearchLocaleForm } from "@/components/site-search-locale-form";
 import { SiteSocialConnectionForm } from "@/components/site-social-connection-form";
 import { SiteTranslationSettingsForm } from "@/components/site-translation-settings-form";
@@ -144,6 +145,7 @@ export default async function SiteSettingsPage({ params }: SiteSettingsPageProps
                       </Link>
                       {role === "OWNER" ? (
                         <>
+                          <SiteEditForm siteId={site.id} name={site.name} domain={site.domain} />
                           <SiteTransferForm siteId={site.id} />
                           <SiteDeleteForm siteId={site.id} siteName={site.name} />
                         </>

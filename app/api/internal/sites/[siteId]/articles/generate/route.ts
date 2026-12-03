@@ -6,6 +6,7 @@ import { getLocalizeMessage, getT } from "@/lib/i18n/server";
 import { isQuotaError } from "@/lib/quota";
 import { localizeQuotaError } from "@/lib/quota-errors";
 import { denyUnlessSiteOwner } from "@/lib/site-access";
+import { DomainRequiredError } from "@/lib/site-domain";
 
 type RouteContext = {
   params: Promise<{ siteId: string }>;
@@ -32,6 +33,10 @@ export async function POST(request: Request, context: RouteContext) {
         },
         { status: 400 }
       );
+    }
+
+    if (error instanceof DomainRequiredError) {
+      return NextResponse.json({ error: (await getLocalizeMessage())(error.message) }, { status: 400 });
     }
 
     if (isQuotaError(error)) {

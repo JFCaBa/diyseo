@@ -28,6 +28,12 @@ export const fr: Messages = {
     fr: "Français"
   },
   shell: {
+    domainNotice: {
+      title: "Indiquez le domaine de votre site",
+      owner: "Impossible de générer des articles tant que ce site n'a pas son vrai domaine. Il a encore celui d'exemple.",
+      member: "Impossible de générer des articles tant que ce site n'a pas son vrai domaine. Demandez au propriétaire de l'espace de travail de l'indiquer.",
+      link: "Indiquer le domaine"
+    },
     tagline: "Espace de travail SEO auto-hébergé",
     managing: "Gestion de {name}",
     viewBlog: "Voir le blog",
@@ -186,6 +192,7 @@ export const fr: Messages = {
       markInstalled: "Marquer comme installé"
     },
     proxy: {
+      setDomainFirst: "Indiquez d'abord le domaine de votre site dans les Paramètres ; la configuration du proxy est générée pour lui.",
       title: "Reverse proxy",
       descBefore: "Votre serveur récupère le blog depuis DIYSEO et le sert à l'adresse",
       descAfter:
@@ -246,6 +253,7 @@ export const fr: Messages = {
       failed: "L'export a échoué. Veuillez réessayer."
     },
     verifyResult: {
+      setDomain: "Indiquez le domaine de votre site dans les Paramètres avant de vérifier.",
       tooManyChecks: "Trop de vérifications. Patientez une minute et réessayez.",
       siteNotFound: "Site introuvable.",
       invalidHost: "Le domaine du site doit être un nom de domaine public (par exemple client.com) pour être vérifié.",
@@ -677,6 +685,18 @@ export const fr: Messages = {
       emailPlaceholder: "utilisateur@exemple.com",
       cancel: "Annuler"
     },
+    edit: {
+      open: "Modifier",
+      title: "Modifier le site",
+      description: "Le nom et l'adresse de votre site. Les articles renvoient vers ce domaine.",
+      nameLabel: "Nom du site",
+      domainLabel: "Domaine du site",
+      domainPlaceholder: "https://votredomaine.com",
+      domainChangeNote: "Changer de domaine réinitialise la vérification du proxy et la propriété Search Console.",
+      cancel: "Annuler",
+      save: "Enregistrer",
+      saving: "Enregistrement..."
+    },
     social: {
       eyebrow: "Comptes de réseaux sociaux",
       title: "Page Facebook et Instagram",
@@ -789,6 +809,7 @@ export const fr: Messages = {
     }
   },
   analytics: {
+    serpSetDomain: "Indiquez le domaine de votre site dans les Paramètres pour vérifier les positions en direct.",
     title: "Statistiques",
     description: "Suivez les performances SEO vérifiées de {site} à partir des données en direct de Google Search Console.",
     openKeywords: "Ouvrir les mots-clés",
@@ -1001,6 +1022,7 @@ export const fr: Messages = {
   },
   // Static success messages returned by lib/actions.ts, reverse-looked-up like `errors`.
   notices: {
+    siteUpdated: "Site mis à jour.",
     articleDeleted: "Article supprimé.",
     articlePublished: "Article publié.",
     articleUnpublished: "Article dépublié.",
@@ -1058,7 +1080,10 @@ export const fr: Messages = {
     // Custom messages in lib/validations.ts
     generatedKeywordsShape: "Les mots-clés générés doivent être de courtes expressions de 2 à 5 mots.",
     siteNameMin: "Le nom doit contenir au moins 2 caractères",
-    siteDomainUrl: "Doit être une URL valide (p. ex. https://example.com)",
+    siteDomainUrl: "Doit être une URL valide (p. ex. https://votredomaine.com)",
+    sitePlaceholderDomain: "Utilisez le vrai domaine de votre site, pas un domaine d'exemple.",
+    siteDomainRequired: "Indiquez le domaine de votre site dans les Paramètres avant de générer des articles.",
+    siteEditOwnerOnly: "Seul le propriétaire de l'espace de travail peut modifier les sites.",
     contentLanguageRequired: "La langue du contenu est obligatoire",
     invalidArticleId: "ID d'article non valide",
     invalidSiteId: "ID de site non valide",

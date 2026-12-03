@@ -31,6 +31,12 @@ export const en = {
     fr: "Français"
   },
   shell: {
+    domainNotice: {
+      title: "Set your website's domain",
+      owner: "Articles can't be generated until this site has its real domain. It's still the example one.",
+      member: "Articles can't be generated until this site has its real domain. Ask the workspace owner to set it.",
+      link: "Set the domain"
+    },
     tagline: "Self-hosted SEO workspace",
     managing: "Managing {name}",
     viewBlog: "View Blog",
@@ -189,6 +195,7 @@ export const en = {
       markInstalled: "Mark as installed"
     },
     proxy: {
+      setDomainFirst: "Set your website's domain in Settings first; the proxy setup is built for it.",
       title: "Reverse proxy",
       descBefore: "Your server fetches the blog from DIYSEO and serves it at",
       descAfter:
@@ -249,6 +256,7 @@ export const en = {
       failed: "The export failed. Try again."
     },
     verifyResult: {
+      setDomain: "Set your website's domain in Settings before verifying.",
       tooManyChecks: "Too many checks. Wait a minute and try again.",
       siteNotFound: "Site not found.",
       invalidHost: "The site domain must be a public domain name (for example client.com) to be verified.",
@@ -680,6 +688,18 @@ export const en = {
       emailPlaceholder: "user@example.com",
       cancel: "Cancel"
     },
+    edit: {
+      open: "Edit",
+      title: "Edit site",
+      description: "Your website's name and address. Articles link to this domain.",
+      nameLabel: "Site name",
+      domainLabel: "Website domain",
+      domainPlaceholder: "https://yourdomain.com",
+      domainChangeNote: "Changing the domain resets the proxy check and the Search Console property.",
+      cancel: "Cancel",
+      save: "Save",
+      saving: "Saving..."
+    },
     social: {
       eyebrow: "Social accounts",
       title: "Facebook Page and Instagram",
@@ -792,6 +812,7 @@ export const en = {
     }
   },
   analytics: {
+    serpSetDomain: "Set your website's domain in Settings to check live rankings.",
     title: "Analytics",
     description: "Track verified SEO performance for {site} using live Google Search Console data.",
     openKeywords: "Open Keywords",
@@ -1004,6 +1025,7 @@ export const en = {
   },
   // Static success messages returned by lib/actions.ts, reverse-looked-up like `errors`.
   notices: {
+    siteUpdated: "Site updated.",
     articleDeleted: "Article deleted.",
     articlePublished: "Article published.",
     articleUnpublished: "Article unpublished.",
@@ -1061,7 +1083,10 @@ export const en = {
     // Custom messages in lib/validations.ts
     generatedKeywordsShape: "Generated keywords must be short phrases of 2 to 5 words.",
     siteNameMin: "Name must be at least 2 characters",
-    siteDomainUrl: "Must be a valid URL (e.g., https://example.com)",
+    siteDomainUrl: "Must be a valid URL (e.g., https://yourdomain.com)",
+    sitePlaceholderDomain: "Use your website's real domain, not an example one.",
+    siteDomainRequired: "Set your website's domain in Settings before generating articles.",
+    siteEditOwnerOnly: "Only the workspace owner can edit sites.",
     contentLanguageRequired: "Content language is required",
     invalidArticleId: "Invalid Article ID",
     invalidSiteId: "Invalid Site ID",

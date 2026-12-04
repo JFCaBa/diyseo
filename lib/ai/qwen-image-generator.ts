@@ -91,7 +91,7 @@ export class QwenImageGenerator implements AIImageGenerationService {
           ]
         },
         parameters: {
-          negative_prompt: buildArticleCoverImageNegativePrompt(),
+          negative_prompt: buildArticleCoverImageNegativePrompt(context.brandProfile),
           prompt_extend: true,
           watermark: false,
           size: "768*768",

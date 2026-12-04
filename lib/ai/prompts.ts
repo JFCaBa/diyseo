@@ -58,6 +58,12 @@ export function buildSystemPrompt(context: ArticleGenerationContext) {
     "Image Style: " + valueOrFallback(brand.imageStyle),
     "-----------------",
     "",
+    "FACTS ABOUT THE SITE: when the article speaks about " + siteName + " (\"we\", \"our\", the site or its pages), say only what the Brand DNA above states.",
+    "Never invent features, prices, plans, discounts, guarantees, uptime or SLA figures, coverage, reviews, comparisons, testimonials or statistics about the site or its product.",
+    "When you link to one of the site's pages, describe it only in general terms unless the Brand DNA says what it contains; never attribute a feature to a page.",
+    "",
+    "EXTERNAL FACTS: for laws, regulators, public bodies or compensation schemes, do not name who runs them or quote thresholds, amounts or deadlines unless they appear above; explain the general idea and tell the reader to check the official source.",
+    "",
     ...internalLinkInstructions(context.sitePages ?? [], siteDomain),
     "Also generate 5 to 7 SEO-friendly keyword suggestions based on the finished article title, article content, and Brand DNA. Each keyword must be a short phrase of 2 to 5 words.",
     "Ensure the article is useful, coherent, aligned with the brand guidance, and entirely written in the requested content language."
@@ -163,41 +169,51 @@ function truncateImagePrompt(value: string, maxLength: number) {
   return value.length > maxLength ? `${value.slice(0, maxLength - 3).trimEnd()}...` : value;
 }
 
+/** Asks that would put a screen, mockup or text in the cover: dropped, since the cover must have no text. */
+const IMAGE_TEXT_ASK = /screen|mock-?up|interface|\bUI\b|dashboard|code|snippet|\btext\b|typograph|letter|logo|caption/i;
+
+/** The brand's custom image instructions without the parts that ask for screens, mockups or text. */
+export function imageNotes(instructions: string | null | undefined): string {
+  return (instructions ?? "")
+    .split(/(?<=[.;!?])\s+|\n/)
+    .map((part) => part.trim().replace(/[.;!?]+$/, ""))
+    .filter((part) => part && !IMAGE_TEXT_ASK.test(part))
+    .join(". ");
+}
+
 export function buildArticleCoverImagePrompt(context: ArticleCoverImageGenerationContext) {
   const brand = context.brandProfile;
-  const contentLanguage = valueOrFallback(brand.contentLanguage, "English");
-  const title = valueOrFallback(context.article.title, "Untitled article");
-  const excerpt = valueOrFallback(context.article.excerpt, "No excerpt provided");
-  const siteName = valueOrFallback(context.site.name, "the site");
-  const siteDomain = valueOrFallback(context.site.domain, "the site domain");
+  // Each field is capped on its own so the rules, which come first, always reach the image model; empty fields are left out.
+  const field = (label: string, value: string | null | undefined, max: number) => {
+    const text = (value ?? "").replace(/\s+/g, " ").trim();
+    return text ? [`${label}: ${truncateImagePrompt(text, max)}.`] : [];
+  };
 
   const prompt = [
-    "Create a professional editorial blog cover image.",
-    `Language context: ${contentLanguage}.`,
-    `Site: ${siteName} (${siteDomain}).`,
-    `Article title: ${title}.`,
-    `Article excerpt: ${excerpt}.`,
-    `Business type: ${valueOrFallback(brand.businessType)}.`,
-    `Brand voice and tone: ${valueOrFallback(brand.brandVoiceTone)}.`,
-    `Target audience: ${valueOrFallback(brand.targetAudience)}.`,
-    `Service area: ${valueOrFallback(brand.serviceArea)}.`,
-    `Key themes: ${valueOrFallback(brand.keyThemes)}.`,
-    `Topics to avoid: ${valueOrFallback(brand.topicsToAvoid)}.`,
-    `Preferred image style: ${valueOrFallback(brand.imageStyle, "Professional editorial photography or illustration aligned to the article topic")}.`,
-    `Custom image instructions: ${valueOrFallback(brand.customImageInstructions, "None")}.`,
-    "Use a clean, modern composition with a strong focal subject and enough negative space for a blog hero image crop.",
-    "Do not include any text, letters, logos, UI, captions, watermarks, or typographic elements in the image.",
-    "The result should feel polished, on-brand, realistic or editorially illustrated depending on the requested style, and suitable as a website article cover."
+    "Create a professional editorial blog cover image with no text.",
+    "Do not include any text, letters, logos, UI, screens, captions, watermarks, or typographic elements in the image.",
+    "Ignore any instruction below that asks for screenshots, interfaces or readable text.",
+    ...field("Preferred image style", brand.imageStyle || "Editorial photography or illustration matching the article topic", 70),
+    ...field("Article title", context.article.title || "Untitled article", 70),
+    ...field("Summary", context.article.excerpt, 70),
+    ...field("Business", brand.businessType, 60),
+    ...field("Area", brand.serviceArea, 25),
+    ...field("Themes", brand.keyThemes, 35),
+    ...field("Notes", imageNotes(brand.customImageInstructions), 70),
+    "Strong focal subject, space for a hero crop."
   ].join(" ");
 
   return truncateImagePrompt(prompt, 800);
 }
 
-export function buildArticleCoverImageNegativePrompt() {
+/** The fixed exclusions first, then the brand's own topics to avoid (the only visual exclusion the brand controls). */
+export function buildArticleCoverImageNegativePrompt(brand: { topicsToAvoid?: string | null } = {}) {
+  const avoid = (brand.topicsToAvoid ?? "").split(/\r?\n|,/).map((t) => t.trim()).filter(Boolean).join(", ");
   return truncateImagePrompt(
     [
       "No text, letters, words, captions, logos, watermark, signature, UI, screenshot, collage.",
-      "Avoid low resolution, blur, distorted anatomy, warped hands, duplicate elements, chaotic composition, oversaturation, uncanny faces, generic AI artifacts."
+      "Avoid low resolution, blur, distorted anatomy, warped hands, duplicate elements, chaotic composition, oversaturation, uncanny faces, generic AI artifacts.",
+      ...(avoid ? [`Also avoid: ${truncateImagePrompt(avoid, 200)}.`] : [])
     ].join(" "),
     500
   );

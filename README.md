@@ -83,7 +83,7 @@ npm run dev
 
 ## Environment Variables
 
-Copy [.env.example](/Volumes/HIKSEMI/Projects/diyseo/.env.example) to `.env`.
+Copy [.env.example](.env.example) to `.env`.
 
 Required for most setups:
 

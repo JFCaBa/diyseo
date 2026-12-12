@@ -214,3 +214,18 @@ test("parseRobots handles a ~1 MB file of unique rules in linear time", () => {
   assert.equal(rules.length, lines.length - 1);
   assert.ok(elapsed < 300, `took ${elapsed} ms`);
 });
+
+test("parseRobots stays linear with a huge User-agent group", () => {
+  const agents = Array.from({ length: 35_000 }, (_, i) => `User-agent: a${i}`);
+  const rules = Array.from({ length: 35_000 }, (_, i) => `Disallow: /${i}`);
+
+  for (const [extra, expected] of [[[], 0], [["User-agent: *"], 35_000]] as const) {
+    const started = performance.now();
+    const parsed = parseRobots([...agents, ...extra, ...rules].join("\n"));
+    const elapsed = performance.now() - started;
+
+    assert.equal(parsed.length, expected);
+    if (expected) assert.equal(parsed[0], "/0");
+    assert.ok(elapsed < 300, `took ${elapsed} ms`);
+  }
+});

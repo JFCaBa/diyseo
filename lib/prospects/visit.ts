@@ -22,7 +22,9 @@ const ROBOTS_AGENTS = new Set(["*", "diyseo-prospect"]);
  */
 export function parseRobots(text: string): string[] {
   const disallow = new Set<string>();
-  let agents: string[] = [];
+  // Whether the current group names us, decided as User-agent lines are read,
+  // so every line costs O(1) even on hostile input.
+  let groupApplies = false;
   let inRules = false;
 
   for (const raw of text.split(/\r\n|\r|\n/)) {
@@ -35,16 +37,16 @@ export function parseRobots(text: string): string[] {
     if (field === "user-agent") {
       // A user-agent line after rules starts a new group.
       if (inRules) {
-        agents = [];
+        groupApplies = false;
         inRules = false;
       }
-      agents.push(value.toLowerCase());
+      if (ROBOTS_AGENTS.has(value.toLowerCase())) groupApplies = true;
       continue;
     }
 
     if (field === "disallow" || field === "allow") {
       inRules = true;
-      if (field === "disallow" && value && agents.some((agent) => ROBOTS_AGENTS.has(agent))) {
+      if (field === "disallow" && value && groupApplies) {
         disallow.add(value);
       }
     }

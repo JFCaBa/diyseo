@@ -21,7 +21,7 @@ const ROBOTS_AGENTS = new Set(["*", "diyseo-prospect"]);
  * (a rule containing them only matches literally).
  */
 export function parseRobots(text: string): string[] {
-  const disallow: string[] = [];
+  const disallow = new Set<string>();
   let agents: string[] = [];
   let inRules = false;
 
@@ -44,13 +44,13 @@ export function parseRobots(text: string): string[] {
 
     if (field === "disallow" || field === "allow") {
       inRules = true;
-      if (field === "disallow" && value && agents.some((agent) => ROBOTS_AGENTS.has(agent)) && !disallow.includes(value)) {
-        disallow.push(value);
+      if (field === "disallow" && value && agents.some((agent) => ROBOTS_AGENTS.has(agent))) {
+        disallow.add(value);
       }
     }
   }
 
-  return disallow;
+  return [...disallow];
 }
 
 function pathOf(url: URL) {
@@ -65,7 +65,8 @@ type Followed =
 
 /**
  * GET `start`, following up to 3 redirects that stay on `domain` (same
- * registrable domain, http/https, default port, verifiable host name). A hop
+ * registrable domain, http/https, default port, verifiable host name, no
+ * https-to-http downgrade). A hop
  * to anything else is refused before it is fetched. `allowed` is checked
  * before every fetch. Network errors propagate.
  */
@@ -99,6 +100,8 @@ async function getFollowing(
     }
 
     if (!isSameDomainTarget(target, domain)) return { kind: "cross_host" };
+    // Once the chain has reached https it never goes back to plain http.
+    if (current.protocol === "https:" && target.protocol === "http:") return { kind: "cross_host" };
 
     target.hash = "";
     target.username = "";

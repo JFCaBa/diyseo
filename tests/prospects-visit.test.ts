@@ -189,3 +189,28 @@ test("parseRobots reads * and DIYSEO-Prospect groups only", () => {
   const rules = parseRobots("User-agent: Googlebot\nDisallow: /g\n\nUser-agent: Bing\nUser-agent: *\nDisallow: /tmp\nAllow: /tmp/ok\nDisallow:\n\nUser-agent: DIYSEO-Prospect\nDisallow: /p\n");
   assert.deepEqual(rules, ["/tmp", "/p"]);
 });
+
+test("an https chain never redirects back to http on the same domain", async () => {
+  const { fetchOnce, calls } = stub({
+    "https://ejemplo.es/": { status: 301, location: "http://www.ejemplo.es/" },
+    "http://www.ejemplo.es/": { status: 200, body: "home" }
+  });
+  assert.deepEqual(await visitCandidate("https://ejemplo.es", { fetchOnce }), { ok: false, reason: "cross_host_redirect" });
+  assert.equal(calls.length, 1);
+});
+
+test("parseRobots handles a ~1 MB file of unique rules in linear time", () => {
+  const lines = ["User-agent: *"];
+  let size = 0;
+  for (let i = 0; size < 1_000_000; i += 1) {
+    const line = `Disallow: /${i}`;
+    lines.push(line);
+    size += line.length + 1;
+  }
+  const started = performance.now();
+  const rules = parseRobots(lines.join("\n"));
+  const elapsed = performance.now() - started;
+
+  assert.equal(rules.length, lines.length - 1);
+  assert.ok(elapsed < 300, `took ${elapsed} ms`);
+});

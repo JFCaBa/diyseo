@@ -3,6 +3,8 @@ import http from "node:http";
 import https from "node:https";
 import net from "node:net";
 
+import { isVerifiableHost } from "@/lib/install-methods/site-host";
+
 /**
  * Outbound HTTP(S) to hosts the server does not control (proxy verification,
  * prospect page visits). Callers validate the host name first
@@ -92,6 +94,13 @@ export type FetchOnceResult = { status: number; location: string | null; body: s
 /** One GET, no redirects followed, body capped at 1 MB, all before an absolute deadline (ms epoch). */
 export function fetchOnce(host: string, path: string, deadline: number, opts: FetchOnceOptions = {}): Promise<FetchOnceResult> {
   return new Promise((resolve, reject) => {
+    // Node skips the custom lookup for IP literals, so refuse them (and any
+    // other unverifiable host name) here even when the caller checked first.
+    if (net.isIP(host) !== 0 || !isVerifiableHost(host)) {
+      reject(new Error("invalid host"));
+      return;
+    }
+
     const remaining = deadline - Date.now();
 
     if (remaining <= 0) {

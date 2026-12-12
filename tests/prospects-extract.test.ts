@@ -42,7 +42,10 @@ test("extractEmails", () => {
 test("extractEmails de-obfuscation and JSON-LD", () => {
   assert.deepEqual(extractEmails("info(at)ejemplo.es", "ejemplo.es").map((e) => e.email), ["info@ejemplo.es"]);
   assert.deepEqual(extractEmails("info [at] ejemplo (dot) es", "ejemplo.es").map((e) => e.email), ["info@ejemplo.es"]);
-  assert.deepEqual(extractEmails("Write to hola at ejemplo.es today", "ejemplo.es").map((e) => e.email), ["hola@ejemplo.es"]);
+  assert.deepEqual(extractEmails("Write to hola at ejemplo (dot) es today", "ejemplo.es").map((e) => e.email), ["hola@ejemplo.es"]);
+  assert.deepEqual(extractEmails("Contact at ejemplo.es", "ejemplo.es"), []);
+  assert.deepEqual(extractEmails("Email at ejemplo.es", "ejemplo.es"), []);
+  assert.deepEqual(extractEmails("Write to hola at ejemplo.es today", "ejemplo.es"), []);
   assert.deepEqual(extractEmails("info(arroba)ejemplo(punto)es", "ejemplo.es").map((e) => e.email), ["info@ejemplo.es"]);
   assert.deepEqual(extractEmails('{"@type":"Organization","email":"info@x.es"}', "x.es").map((e) => e.email), ["info@x.es"]);
 });
@@ -81,4 +84,23 @@ test("contactLinks", () => {
 test("pageText", () => {
   assert.equal(pageText("<style>a{}</style><script>var x=1</script><p>Hola&nbsp;<b>mundo</b></p>\n\n<!-- c --> fin"), "Hola mundo fin");
   assert.equal(pageText("<p>abcdef</p>", 3), "abc");
+});
+
+function ms(fn: () => void): number {
+  const t = Date.now();
+  fn();
+  return Date.now() - t;
+}
+
+test("untrusted input does not blow up (regression)", () => {
+  const big = "a".repeat(200_000);
+  assert.ok(ms(() => extractEmails(big, "x.es")) < 500);
+  assert.ok(ms(() => extractEmails(big + " at " + big, "x.es")) < 500);
+  assert.ok(ms(() => extractEmails(" ".repeat(200_000) + "[at" , "x.es")) < 500);
+  assert.ok(ms(() => extractEmails("[".repeat(100_000), "x.es")) < 500);
+  assert.ok(ms(() => extractEmails("a@".repeat(100_000), "x.es")) < 500);
+  assert.ok(ms(() => pageText("<!--".repeat(25_000))) < 500);
+  assert.ok(ms(() => pageText("<script>".repeat(15_000))) < 500);
+  assert.ok(ms(() => pageText("<".repeat(100_000))) < 500);
+  assert.ok(ms(() => pageText("<a ".repeat(40_000))) < 500);
 });

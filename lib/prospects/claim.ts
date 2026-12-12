@@ -2,7 +2,7 @@ import type { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
 import { bodyHash, RESEND_AFTER_DAYS, UNKNOWN_AFTER_MS } from "@/lib/prospects/rules";
-import { isSuppressed, suppressionValuesFor } from "@/lib/prospects/suppression";
+import { insertUnsubscribeRows, isSuppressed, suppressionValuesFor } from "@/lib/prospects/suppression";
 import { lockWorkspace } from "@/lib/quota";
 
 type Tx = Prisma.TransactionClient;
@@ -71,15 +71,50 @@ export async function claimProspectSend(
 
     const { count } = await tx.prospect.updateMany({
       where: claimable,
-      data: { status: "SENDING", attemptId: input.attemptId, subject: input.subject, body: input.body }
+      data: { status: "SENDING", attemptId: input.attemptId, subject: input.subject, body: input.body, sentVia: input.manual ? "MANUAL" : "SMTP" }
     });
     return count === 1 ? { ok: true } : { ok: false, reason: "not_claimable" };
   });
 }
 
+const sendingSelect = { workspaceId: true, email: true, domain: true, body: true, sentVia: true, unsubscribedAt: true } as const;
+
+/**
+ * Locks the workspace, then re-reads the prospect under `where` (a SENDING attempt), so the read cannot be stale
+ * against an unsubscribe or another finish.
+ */
+async function lockedSending(tx: Tx, prospectId: string, where: Prisma.ProspectWhereInput) {
+  const owner = await tx.prospect.findUnique({ where: { id: prospectId }, select: { workspaceId: true } });
+  if (!owner) return null;
+  await lockWorkspace(tx, owner.workspaceId);
+  return tx.prospect.findFirst({ where, select: sendingSelect });
+}
+
+/**
+ * Marks a held SENDING prospect SENT on the channel stored at claim time, and records the hash. If the recipient
+ * unsubscribed while the send was in flight, the prospect ends SUPPRESSED and, for SMTP, the global rows exist.
+ */
+async function recordSent(
+  tx: Tx,
+  where: Prisma.ProspectWhereInput,
+  prospect: { workspaceId: string; email: string | null; domain: string; body: string | null; sentVia: string | null; unsubscribedAt: Date | null },
+  at: Date
+): Promise<boolean> {
+  const unsubscribed = prospect.unsubscribedAt !== null;
+  const { count } = await tx.prospect.updateMany({
+    where,
+    data: { status: unsubscribed ? "SUPPRESSED" : "SENT", sentAt: at, error: null, attemptId: null }
+  });
+  if (count !== 1) return false;
+  await recordSentHash(tx, prospect, at);
+  if (unsubscribed) await insertUnsubscribeRows(tx, prospect);
+  return true;
+}
+
 /**
  * Writes the outcome of a send, only while that same attempt still holds the prospect (SENDING with its attemptId).
- * A sent outcome records the body hash in the same transaction.
+ * A sent outcome keeps the channel stored at claim time (`outcome.via` is not trusted) and records the body hash in
+ * the same transaction. A failure clears the channel.
  */
 export async function finishProspectSend(
   input: { prospectId: string; siteProjectId: string; attemptId: string },
@@ -87,25 +122,18 @@ export async function finishProspectSend(
 ): Promise<boolean> {
   return prisma.$transaction(async (tx) => {
     const where: Prisma.ProspectWhereInput = { id: input.prospectId, siteProjectId: input.siteProjectId, attemptId: input.attemptId, status: "SENDING" };
-    const prospect = await tx.prospect.findFirst({ where, select: { workspaceId: true, domain: true, body: true } });
+    const prospect = await lockedSending(tx, input.prospectId, where);
     if (!prospect) return false;
-    await lockWorkspace(tx, prospect.workspaceId);
+    if (outcome.sent) return recordSent(tx, where, prospect, outcome.at);
 
-    const { count } = await tx.prospect.updateMany({
-      where,
-      data: outcome.sent
-        ? { status: "SENT", sentAt: outcome.at, sentVia: outcome.via, error: null, attemptId: null }
-        : { status: "FAILED", error: outcome.error, attemptId: null }
-    });
-    if (count !== 1) return false;
-    if (outcome.sent) await recordSentHash(tx, prospect, outcome.at);
-    return true;
+    const { count } = await tx.prospect.updateMany({ where, data: { status: "FAILED", error: outcome.error, attemptId: null, sentVia: null } });
+    return count === 1;
   });
 }
 
 /**
  * The user's answer to an UNKNOWN send. Written only if the attempt is still the same one and has not been
- * refreshed for UNKNOWN_AFTER_MS. "sent" records the body hash in the same transaction.
+ * refreshed for UNKNOWN_AFTER_MS. "sent" keeps the stored channel and records the body hash in the same transaction.
  */
 export async function resolveUnknownProspect(
   input: { prospectId: string; siteProjectId: string; attemptId: string | null },
@@ -120,20 +148,12 @@ export async function resolveUnknownProspect(
       status: "SENDING",
       updatedAt: { lt: new Date(now.getTime() - UNKNOWN_AFTER_MS) }
     };
-    const prospect = await tx.prospect.findFirst({ where, select: { workspaceId: true, domain: true, body: true } });
+    const prospect = await lockedSending(tx, input.prospectId, where);
     if (!prospect) return false;
-    await lockWorkspace(tx, prospect.workspaceId);
+    if (outcome === "sent") return recordSent(tx, where, prospect, now);
 
-    const { count } = await tx.prospect.updateMany({
-      where,
-      data:
-        outcome === "sent"
-          ? { status: "SENT", sentAt: now, sentVia: "SMTP", error: null, attemptId: null }
-          : { status: "FAILED", error: null, attemptId: null }
-    });
-    if (count !== 1) return false;
-    if (outcome === "sent") await recordSentHash(tx, prospect, now);
-    return true;
+    const { count } = await tx.prospect.updateMany({ where, data: { status: "FAILED", error: null, attemptId: null, sentVia: null } });
+    return count === 1;
   });
 }
 
@@ -160,7 +180,7 @@ export async function reopenProspect(
     });
     if (last && last.sentAt > resendCutoff(now)) return "too_soon";
 
-    const { count } = await tx.prospect.updateMany({ where, data: { status: "NEW", attemptId: null, error: null } });
+    const { count } = await tx.prospect.updateMany({ where, data: { status: "NEW", attemptId: null, error: null, sentVia: null } });
     return count === 1 ? "ok" : "not_sent";
   });
 }

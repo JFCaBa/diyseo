@@ -20,7 +20,7 @@ let quota: Quota;
 let prisma: typeof import("../lib/prisma").prisma;
 
 const DAY = 24 * 60 * 60 * 1000;
-const WORKSPACES = ["pc_wa", "pc_wb", "pc_wc", "pc_wd", "pc_wq_pro", "pc_wq_trial", "pc_wq_starter", "pc_wq_comp"];
+const WORKSPACES = ["pc_wa", "pc_wb", "pc_wc", "pc_wd", "pc_wq_race", "pc_wq_pro", "pc_wq_trial", "pc_wq_starter", "pc_wq_comp"];
 const FREE_EMAIL = "academiax@gmail.com";
 
 async function cleanup() {
@@ -159,6 +159,7 @@ test("domain history across sites: 30-day window, same text never, reopen after 
   const row = await prisma.prospect.findUniqueOrThrow({ where: { id: pA.id } });
   assert.equal(row.status, "NEW");
   assert.equal(row.attemptId, null);
+  assert.equal(row.sentVia, null);
   assert.equal(await claim.reopenProspect(reopen, later), "not_sent");
   assert.equal(await prisma.prospectSentHash.count({ where: { workspaceId: "pc_wa", domain: "cross.pc-test.io" } }), 1);
 });
@@ -171,6 +172,7 @@ test("finishing with the wrong attempt writes nothing; a failure goes back to FA
   const row = await prisma.prospect.findUniqueOrThrow({ where: { id: p.id } });
   assert.equal(row.status, "FAILED");
   assert.equal(row.error, "rejected");
+  assert.equal(row.sentVia, null);
   assert.equal(await prisma.prospectSentHash.count({ where: { workspaceId: "pc_wa", domain: "finish.pc-test.io" } }), 0);
   // FAILED can be claimed again.
   assert.deepEqual(await claim.claimProspectSend(claimInput(p, "body", "att2")), { ok: true });
@@ -354,4 +356,75 @@ test("monthly prospect quota per plan", { skip }, async () => {
   await countedProspects("pc_wq_comp", "pc_wq_comp_s", 600, now);
   assert.equal(await quotaError("pc_wq_comp", now), null);
   assert.deepEqual(await quota.prospectAllowance("pc_wq_comp", now), { limit: null, used: 600 });
+});
+
+test("the channel is stored at claim time; finish keeps it whatever outcome.via says", { skip }, async () => {
+  const p = await prospect("pc_sa1", "pc_wa", "channel.pc-test.io");
+  assert.deepEqual(await claim.claimProspectSend({ ...claimInput(p, "Channel body", "ch1"), manual: true }), { ok: true });
+  assert.equal((await prisma.prospect.findUniqueOrThrow({ where: { id: p.id } })).sentVia, "MANUAL");
+  assert.equal(await claim.finishProspectSend({ prospectId: p.id, siteProjectId: p.siteProjectId, attemptId: "ch1" }, { sent: true, via: "SMTP", at: new Date() }), true);
+  const row = await prisma.prospect.findUniqueOrThrow({ where: { id: p.id } });
+  assert.equal(row.status, "SENT");
+  assert.equal(row.sentVia, "MANUAL");
+});
+
+test("unsubscribe during an SMTP send: the send is recorded, the prospect ends SUPPRESSED, rows are global", { skip }, async () => {
+  const p = await prospect("pc_sa1", "pc_wa", "inflight.pc-test.io");
+  assert.deepEqual(await claim.claimProspectSend(claimInput(p, "Inflight body", "if1")), { ok: true });
+  assert.equal(await suppression.addUnsubscribe(p.unsubscribeToken), "done");
+  const during = await prisma.prospect.findUniqueOrThrow({ where: { id: p.id } });
+  assert.equal(during.status, "SENDING");
+  assert.ok(during.unsubscribedAt);
+
+  const at = new Date();
+  assert.equal(await claim.finishProspectSend({ prospectId: p.id, siteProjectId: p.siteProjectId, attemptId: "if1" }, { sent: true, via: "SMTP", at }), true);
+  const row = await prisma.prospect.findUniqueOrThrow({ where: { id: p.id } });
+  assert.equal(row.status, "SUPPRESSED");
+  assert.equal(row.sentAt?.getTime(), at.getTime());
+  assert.equal(row.unsubscribedAt?.getTime(), during.unsubscribedAt?.getTime());
+  assert.equal(await prisma.prospectSentHash.count({ where: { workspaceId: "pc_wa", domain: "inflight.pc-test.io" } }), 1);
+  const rows = await prisma.prospectSuppression.findMany({ where: { value: { in: ["info@inflight.pc-test.io", "inflight.pc-test.io"] } } });
+  assert.equal(rows.length, 2);
+  assert.ok(rows.every((r) => r.workspaceId === null));
+});
+
+test("a manual claim resolved as sent stays MANUAL, so its token only suppresses inside the workspace", { skip }, async () => {
+  const p = await prospect("pc_sa1", "pc_wa", "manualres.pc-test.io");
+  assert.deepEqual(await claim.claimProspectSend({ ...claimInput(p, "Manual body", "m1"), manual: true }), { ok: true });
+  assert.equal(await claim.resolveUnknownProspect({ prospectId: p.id, siteProjectId: p.siteProjectId, attemptId: "m1" }, "sent", new Date(Date.now() + 6 * 60_000)), true);
+  const sent = await prisma.prospect.findUniqueOrThrow({ where: { id: p.id } });
+  assert.equal(sent.status, "SENT");
+  assert.equal(sent.sentVia, "MANUAL");
+  assert.equal(await suppression.addUnsubscribe(p.unsubscribeToken), "done");
+  const rows = await prisma.prospectSuppression.findMany({ where: { value: { in: ["info@manualres.pc-test.io", "manualres.pc-test.io"] } } });
+  assert.equal(rows.length, 2);
+  assert.ok(rows.every((r) => r.workspaceId === "pc_wa"));
+});
+
+test("unsubscribe of a prospect SENT over MANUAL is scoped to its workspace", { skip }, async () => {
+  const p = await prospect("pc_sa1", "pc_wa", "manualsent.pc-test.io", { status: "SENT", sentVia: "MANUAL", sentAt: new Date() });
+  assert.equal(await suppression.addUnsubscribe(p.unsubscribeToken), "done");
+  const rows = await prisma.prospectSuppression.findMany({ where: { value: { in: ["info@manualsent.pc-test.io", "manualsent.pc-test.io"] } } });
+  assert.equal(rows.length, 2);
+  assert.ok(rows.every((r) => r.workspaceId === "pc_wa"));
+  assert.equal((await prisma.prospect.findUniqueOrThrow({ where: { id: p.id } })).status, "SUPPRESSED");
+});
+
+test("two concurrent drafts at the monthly limit - 1: exactly one is counted", { skip }, async () => {
+  const now = new Date();
+  await workspace("pc_wq_race", "PRO");
+  await site("pc_wq_race_s", "pc_wq_race", "none");
+  await countedProspects("pc_wq_race", "pc_wq_race_s", 99, now);
+  const a = await prospect("pc_wq_race_s", "pc_wq_race", "qa.pc-test.io");
+  const b = await prospect("pc_wq_race_s", "pc_wq_race", "qb.pc-test.io");
+  const count = (id: string) =>
+    prisma.$transaction(async (tx) => {
+      await quota.assertProspectQuota(tx, "pc_wq_race", now);
+      await tx.prospect.update({ where: { id }, data: { countedAt: now } });
+    });
+  const results = await Promise.allSettled([count(a.id), count(b.id)]);
+  assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
+  const rejected = results.find((r) => r.status === "rejected") as PromiseRejectedResult;
+  assert.equal(rejected.reason.code, "prospectsExhausted");
+  assert.deepEqual(await quota.prospectAllowance("pc_wq_race", now), { limit: 100, used: 100 });
 });

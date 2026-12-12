@@ -2,6 +2,7 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
 import { isFreeProvider } from "@/lib/prospects/domain";
+import { lockWorkspace } from "@/lib/quota";
 
 type SuppressionDb = Pick<PrismaClient | Prisma.TransactionClient, "prospectSuppression">;
 
@@ -27,33 +28,46 @@ export async function isSuppressed(db: SuppressionDb, workspaceId: string, value
   return hit !== null;
 }
 
+type UnsubscribeTarget = { workspaceId: string; email: string | null; domain: string; sentVia: string | null };
+
 /**
- * Handles an unsubscribe link. Rows are global only when the email really went out over SMTP; any other token
- * (manual sends, never-sent drafts) suppresses only inside its own workspace, so a token holder cannot poison the
- * global list. Idempotent: duplicates are skipped and `unsubscribedAt` keeps its first value.
+ * Inserts the unsubscribe rows for a prospect. Global (`workspaceId` null) only when its email went (or is going) out
+ * over SMTP; any other channel suppresses only inside its own workspace, so a token holder cannot poison the global
+ * list. Values are sorted so two overlapping inserts take their index locks in the same order.
+ */
+export async function insertUnsubscribeRows(tx: Prisma.TransactionClient, p: UnsubscribeTarget) {
+  const values = (p.email ? suppressionValuesFor({ email: p.email, domain: p.domain }) : [p.domain.trim().toLowerCase()]).sort();
+  const workspaceId = p.sentVia === "SMTP" ? null : p.workspaceId;
+  // ON CONFLICT DO NOTHING without a target also covers the partial unique index on global values.
+  await tx.prospectSuppression.createMany({
+    data: values.map((value) => ({ workspaceId, value, kind: value.includes("@") ? "EMAIL" : "DOMAIN", reason: "UNSUBSCRIBE" as const })),
+    skipDuplicates: true
+  });
+}
+
+/**
+ * Handles an unsubscribe link. Idempotent: duplicates are skipped and `unsubscribedAt` keeps its first value.
+ * `sentVia` is written at claim time, so the channel is known even while the send is in flight. A SENDING prospect
+ * keeps its status (so the send can still be recorded); the finish step then marks it SUPPRESSED and, for SMTP,
+ * ensures the global rows. Runs under the workspace lock, like the send steps, so the two never interleave.
  */
 export async function addUnsubscribe(token: string, now: Date = new Date()): Promise<"done" | "not_found"> {
-  const prospect = await prisma.prospect.findUnique({
-    where: { unsubscribeToken: token },
-    select: { id: true, workspaceId: true, email: true, domain: true, sentVia: true }
-  });
-  if (!prospect) return "not_found";
+  const found = await prisma.prospect.findUnique({ where: { unsubscribeToken: token }, select: { workspaceId: true } });
+  if (!found) return "not_found";
 
-  const values = prospect.email
-    ? suppressionValuesFor({ email: prospect.email, domain: prospect.domain })
-    : [prospect.domain.trim().toLowerCase()];
-  const workspaceId = prospect.sentVia === "SMTP" ? null : prospect.workspaceId;
-
-  await prisma.$transaction(async (tx) => {
-    // ON CONFLICT DO NOTHING without a target also covers the partial unique index on global values.
-    await tx.prospectSuppression.createMany({
-      data: values.map((value) => ({ workspaceId, value, kind: value.includes("@") ? "EMAIL" : "DOMAIN", reason: "UNSUBSCRIBE" as const })),
-      skipDuplicates: true
+  return prisma.$transaction(async (tx) => {
+    await lockWorkspace(tx, found.workspaceId);
+    const prospect = await tx.prospect.findUnique({
+      where: { unsubscribeToken: token },
+      select: { id: true, workspaceId: true, email: true, domain: true, sentVia: true, status: true }
     });
+    if (!prospect) return "not_found";
+
+    await insertUnsubscribeRows(tx, prospect);
     await tx.prospect.updateMany({
       where: { id: prospect.id, unsubscribedAt: null },
-      data: { status: "SUPPRESSED", unsubscribedAt: now }
+      data: prospect.status === "SENDING" ? { unsubscribedAt: now } : { status: "SUPPRESSED", unsubscribedAt: now }
     });
+    return "done";
   });
-  return "done";
 }

@@ -963,7 +963,8 @@ export const es: Messages = {
         f5: "5.000 páginas rastreadas al mes",
         f6: "Oportunidades y contenido en declive",
         f7: "Traducciones y tu propio dominio",
-        f8: "Campañas en 1 cuenta publicitaria"
+        f8: "Campañas en 1 cuenta publicitaria",
+        f9: "100 clientes potenciales al mes"
       },
       agency: {
         tagline: "Sitios web de clientes en un solo panel.",
@@ -974,7 +975,8 @@ export const es: Messages = {
         f5: "25.000 páginas rastreadas al mes",
         f6: "Todo lo de Pro",
         f7: "Campañas en 10 cuentas publicitarias",
-        f8: "Marca blanca (próximamente)"
+        f8: "Marca blanca (próximamente)",
+        f9: "500 clientes potenciales al mes"
       }
     }
   },

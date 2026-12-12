@@ -960,7 +960,8 @@ export const fr: Messages = {
         f5: "5 000 pages analysées par mois",
         f6: "Opportunités et déclin des contenus",
         f7: "Traductions et votre propre domaine",
-        f8: "Campagnes sur 1 compte publicitaire"
+        f8: "Campagnes sur 1 compte publicitaire",
+        f9: "100 prospects par mois"
       },
       agency: {
         tagline: "Les sites web de vos clients dans un seul tableau de bord.",
@@ -971,7 +972,8 @@ export const fr: Messages = {
         f5: "25 000 pages analysées par mois",
         f6: "Tout ce qui est inclus dans Pro",
         f7: "Campagnes sur 10 comptes publicitaires",
-        f8: "Marque blanche (bientôt disponible)"
+        f8: "Marque blanche (bientôt disponible)",
+        f9: "500 prospects par mois"
       }
     }
   },

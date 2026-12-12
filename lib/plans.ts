@@ -8,6 +8,7 @@ export type PlanLimits = {
   members: number | null;
   aiQuestions: number;
   adBusinesses: number;
+  prospectsPerMonth: number;
 };
 
 export type Plan = {
@@ -24,7 +25,7 @@ export type Plan = {
 export const PLANS: readonly Plan[] = [
   {
     id: "starter",
-    limits: { sites: 1, articlesPerMonth: 12, translations: false, members: 1, aiQuestions: 15, adBusinesses: 0 },
+    limits: { sites: 1, articlesPerMonth: 12, translations: false, members: 1, aiQuestions: 15, adBusinesses: 0, prospectsPerMonth: 0 },
     name: "Starter",
     tagline: "One website that's ready to grow.",
     monthlyPrice: 29,
@@ -42,7 +43,7 @@ export const PLANS: readonly Plan[] = [
   },
   {
     id: "pro",
-    limits: { sites: 3, articlesPerMonth: 40, translations: true, members: 3, aiQuestions: 60, adBusinesses: 1 },
+    limits: { sites: 3, articlesPerMonth: 40, translations: true, members: 3, aiQuestions: 60, adBusinesses: 1, prospectsPerMonth: 100 },
     name: "Pro",
     tagline: "A small business that wants the full loop.",
     monthlyPrice: 79,
@@ -56,12 +57,13 @@ export const PLANS: readonly Plan[] = [
       "5,000 pages crawled a month",
       "Opportunities and content decay",
       "Translations and your own domain",
-      "Campaigns on 1 ad account"
+      "Campaigns on 1 ad account",
+      "100 prospects a month"
     ]
   },
   {
     id: "agency",
-    limits: { sites: 10, articlesPerMonth: 150, translations: true, members: null, aiQuestions: 200, adBusinesses: 10 },
+    limits: { sites: 10, articlesPerMonth: 150, translations: true, members: null, aiQuestions: 200, adBusinesses: 10, prospectsPerMonth: 500 },
     name: "Agency",
     tagline: "Client websites in one dashboard.",
     monthlyPrice: 199,
@@ -75,7 +77,8 @@ export const PLANS: readonly Plan[] = [
       "25,000 pages crawled a month",
       "Everything in Pro",
       "Campaigns on 10 ad accounts",
-      "White label (coming soon)"
+      "White label (coming soon)",
+      "500 prospects a month"
     ]
   }
 ];

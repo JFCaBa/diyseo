@@ -963,7 +963,8 @@ export const en = {
         f5: "5,000 pages crawled a month",
         f6: "Opportunities and content decay",
         f7: "Translations and your own domain",
-        f8: "Campaigns on 1 ad account"
+        f8: "Campaigns on 1 ad account",
+        f9: "100 prospects a month"
       },
       agency: {
         tagline: "Client websites in one dashboard.",
@@ -974,7 +975,8 @@ export const en = {
         f5: "25,000 pages crawled a month",
         f6: "Everything in Pro",
         f7: "Campaigns on 10 ad accounts",
-        f8: "White label (coming soon)"
+        f8: "White label (coming soon)",
+        f9: "500 prospects a month"
       }
     }
   },

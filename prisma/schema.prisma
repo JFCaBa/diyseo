@@ -8,10 +8,10 @@ datasource db {
 }
 
 model Workspace {
-  id        String        @id @default(cuid())
+  id                       String    @id @default(cuid())
   // Mirror of the OWNER WorkspaceMember's userId; keep both in sync.
-  ownerId   String        @unique
-  name      String        @default("My Workspace")
+  ownerId                  String    @unique
+  name                     String    @default("My Workspace")
   // Billing. `plan` is a projection of Stripe (see lib/billing.ts); COMP is never billed.
   plan                     String    @default("TRIAL")
   trialEndsAt              DateTime?
@@ -19,14 +19,17 @@ model Workspace {
   subscriptionStatus       String?
   planSyncedAt             DateTime?
   pendingCheckoutSessionId String?
-  createdAt DateTime      @default(now())
-  updatedAt DateTime      @updatedAt
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
 
-  owner     User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  sites     SiteProject[]
-  aiUsage   AiUsage[]
-  members   WorkspaceMember[]
-  invites   WorkspaceInvite[]
+  owner                User                  @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  sites                SiteProject[]
+  aiUsage              AiUsage[]
+  members              WorkspaceMember[]
+  invites              WorkspaceInvite[]
+  prospects            Prospect[]
+  prospectSentHashes   ProspectSentHash[]
+  prospectSuppressions ProspectSuppression[]
 }
 
 // One person belongs to exactly one workspace (userId unique). role: OWNER | MEMBER.
@@ -61,14 +64,14 @@ model WorkspaceInvite {
 
 // One row per AI article generation or translation; quotas count these per month.
 model AiUsage {
-  id            String    @id @default(cuid())
+  id            String   @id @default(cuid())
   workspaceId   String
   siteProjectId String?
   kind          String
-  status        String    @default("PENDING")
-  createdAt     DateTime  @default(now())
+  status        String   @default("PENDING")
+  createdAt     DateTime @default(now())
 
-  workspace     Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([workspaceId, createdAt])
 }
@@ -82,24 +85,24 @@ model User {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
-  accounts      Account[]
-  sessions      Session[]
-  workspace     Workspace?
-  membership    WorkspaceMember?
+  accounts   Account[]
+  sessions   Session[]
+  workspace  Workspace?
+  membership WorkspaceMember?
 }
 
 model Account {
-  id                String  @id @default(cuid())
+  id                String   @id @default(cuid())
   userId            String
   type              String
   provider          String
   providerAccountId String
-  refresh_token     String? @db.Text
-  access_token      String? @db.Text
+  refresh_token     String?  @db.Text
+  access_token      String?  @db.Text
   expires_at        Int?
   token_type        String?
   scope             String?
-  id_token          String? @db.Text
+  id_token          String?  @db.Text
   session_state     String?
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
@@ -121,56 +124,59 @@ model Session {
 }
 
 model SiteProject {
-  id                         String       @id @default(cuid())
-  workspaceId                String
-  name                       String
-  domain                     String
-  autoPublishEnabled         Boolean      @default(false)
-  articlesPerWeek            Int          @default(2)
-  requireReview              Boolean      @default(true)
-  widgetTheme                String?
-  widgetInstalledAt          DateTime?
-  proxyVerifiedAt            DateTime?
-  staticExportedAt           DateTime?
-  staticExportedCount        Int?
-  staticExportedFingerprint  String?
-  searchConsolePropertyUrl   String?
-  searchConsoleConnectedAt   DateTime?
-  defaultSearchCountry       String       @default("es")
-  defaultSearchLanguage      String       @default("es")
-  translationsEnabled        Boolean      @default(false)
-  translationLanguages       String[]     @default([])
-  createdAt                  DateTime     @default(now())
-  updatedAt                  DateTime     @updatedAt
+  id                        String    @id @default(cuid())
+  workspaceId               String
+  name                      String
+  domain                    String
+  autoPublishEnabled        Boolean   @default(false)
+  articlesPerWeek           Int       @default(2)
+  requireReview             Boolean   @default(true)
+  widgetTheme               String?
+  widgetInstalledAt         DateTime?
+  proxyVerifiedAt           DateTime?
+  staticExportedAt          DateTime?
+  staticExportedCount       Int?
+  staticExportedFingerprint String?
+  searchConsolePropertyUrl  String?
+  searchConsoleConnectedAt  DateTime?
+  defaultSearchCountry      String    @default("es")
+  defaultSearchLanguage     String    @default("es")
+  translationsEnabled       Boolean   @default(false)
+  translationLanguages      String[]  @default([])
+  createdAt                 DateTime  @default(now())
+  updatedAt                 DateTime  @updatedAt
 
-  workspace                  Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  brandProfile               BrandProfile?
-  articles                   Article[]
-  keywords                   Keyword[]
-  publishingApiKeys          SitePublishingApiKey[]
-  socialConnection           SiteSocialConnection?
-  socialPosts                SocialPost[]
+  workspace         Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  brandProfile      BrandProfile?
+  articles          Article[]
+  keywords          Keyword[]
+  publishingApiKeys SitePublishingApiKey[]
+  socialConnection  SiteSocialConnection?
+  socialPosts       SocialPost[]
+  prospectProfile   ProspectProfile?
+  prospects         Prospect[]
+  mailConnection    SiteMailConnection?
 }
 
 model SitePublishingApiKey {
-  id            String      @id @default(cuid())
+  id            String    @id @default(cuid())
   siteProjectId String
   label         String
-  keyHash       String      @unique
+  keyHash       String    @unique
   keyPrefix     String
   revokedAt     DateTime?
   lastUsedAt    DateTime?
-  createdAt     DateTime    @default(now())
-  updatedAt     DateTime    @updatedAt
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
-  siteProject   SiteProject @relation(fields: [siteProjectId], references: [id], onDelete: Cascade)
+  siteProject SiteProject @relation(fields: [siteProjectId], references: [id], onDelete: Cascade)
 
   @@index([siteProjectId, revokedAt])
 }
 
 model BrandProfile {
-  id                      String      @id @default(cuid())
-  siteProjectId           String      @unique
+  id                      String   @id @default(cuid())
+  siteProjectId           String   @unique
   contentLanguage         String?
   businessType            String?
   brandVoiceTone          String?
@@ -180,41 +186,41 @@ model BrandProfile {
   keyThemes               String?
   customImageInstructions String?
   imageStyle              String?
-  createdAt               DateTime    @default(now())
-  updatedAt               DateTime    @updatedAt
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
 
-  siteProject             SiteProject @relation(fields: [siteProjectId], references: [id], onDelete: Cascade)
+  siteProject SiteProject @relation(fields: [siteProjectId], references: [id], onDelete: Cascade)
 }
 
 model Article {
-  id            String        @id @default(cuid())
-  title         String
-  slug          String
-  excerpt       String?
-  coverImageUrl String?
-  contentHtml   String
-  contentMarkdown String?
-  seoTitle      String?
-  seoDescription String?
-  status        ArticleStatus @default(DRAFT)
+  id               String                  @id @default(cuid())
+  title            String
+  slug             String
+  excerpt          String?
+  coverImageUrl    String?
+  contentHtml      String
+  contentMarkdown  String?
+  seoTitle         String?
+  seoDescription   String?
+  status           ArticleStatus           @default(DRAFT)
   generationSource ArticleGenerationSource @default(MANUAL)
-  publishedAt   DateTime?
-  siteProjectId String
-  keywordId     String?
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+  publishedAt      DateTime?
+  siteProjectId    String
+  keywordId        String?
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @updatedAt
 
-  siteProject   SiteProject   @relation(fields: [siteProjectId], references: [id], onDelete: Cascade)
-  keyword       Keyword?      @relation(fields: [keywordId], references: [id], onDelete: SetNull)
-  translations  ArticleTranslation[]
-  socialPosts   SocialPost[]
+  siteProject  SiteProject          @relation(fields: [siteProjectId], references: [id], onDelete: Cascade)
+  keyword      Keyword?             @relation(fields: [keywordId], references: [id], onDelete: SetNull)
+  translations ArticleTranslation[]
+  socialPosts  SocialPost[]
 
   @@unique([siteProjectId, slug])
   @@index([siteProjectId, status, publishedAt])
 }
 
 model ArticleTranslation {
-  id             String   @id @default(cuid())
+  id              String   @id @default(cuid())
   articleId       String
   language        String
   title           String
@@ -225,7 +231,7 @@ model ArticleTranslation {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
-  article         Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
 
   @@unique([articleId, language])
   @@index([language])
@@ -249,8 +255,8 @@ model Keyword {
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
-  siteProject   SiteProject   @relation(fields: [siteProjectId], references: [id], onDelete: Cascade)
-  articles      Article[]
+  siteProject SiteProject @relation(fields: [siteProjectId], references: [id], onDelete: Cascade)
+  articles    Article[]
 
   @@unique([siteProjectId, term])
 }
@@ -284,9 +290,9 @@ model AdminAuditLog {
 }
 
 model SiteSocialConnection {
-  id                   String      @id @default(cuid())
-  siteProjectId        String      @unique
-  provider             String      @default("META")
+  id                   String   @id @default(cuid())
+  siteProjectId        String   @unique
+  provider             String   @default("META")
   pageId               String
   pageName             String
   instagramAccountId   String?
@@ -295,10 +301,10 @@ model SiteSocialConnection {
   accessTokenEncrypted String
   tokenLast4           String
   connectedByUserId    String
-  connectedAt          DateTime    @default(now())
-  updatedAt            DateTime    @updatedAt
+  connectedAt          DateTime @default(now())
+  updatedAt            DateTime @updatedAt
 
-  siteProject          SiteProject @relation(fields: [siteProjectId], references: [id], onDelete: Cascade)
+  siteProject SiteProject @relation(fields: [siteProjectId], references: [id], onDelete: Cascade)
 }
 
 model SocialPost {
@@ -317,8 +323,8 @@ model SocialPost {
   createdAt     DateTime         @default(now())
   updatedAt     DateTime         @updatedAt
 
-  article       Article          @relation(fields: [articleId], references: [id], onDelete: Cascade)
-  siteProject   SiteProject      @relation(fields: [siteProjectId], references: [id], onDelete: Cascade)
+  article     Article     @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  siteProject SiteProject @relation(fields: [siteProjectId], references: [id], onDelete: Cascade)
 
   @@unique([articleId, network])
   @@index([siteProjectId])
@@ -336,4 +342,149 @@ enum SocialPostStatus {
   PUBLISHING
   PUBLISHED
   FAILED
+}
+
+// ---- Prospecting ----
+
+// QUEUED = imported from CSV, waiting for the worker.
+enum ProspectStatus {
+  QUEUED
+  NEW
+  SENDING
+  SENT
+  REPLIED
+  DISCARDED
+  AUTO_DISCARDED
+  NO_EMAIL
+  SUPPRESSED
+  FAILED
+}
+
+enum ProspectSource {
+  SEARCH
+  CSV
+}
+
+enum SuppressionReason {
+  UNSUBSCRIBE
+  MANUAL
+  IMPORT
+}
+
+model ProspectProfile {
+  id                   String    @id @default(cuid())
+  siteProjectId        String    @unique
+  enabled              Boolean   @default(false)
+  offer                String
+  target               String
+  locations            String[]
+  language             String
+  country              String    @default("es")
+  fitSignals           String
+  exclusionSignals     String
+  excludedDomains      String[]
+  messageGuidance      String
+  links                String[]
+  queries              String[]
+  signature            String
+  dailyLimit           Int       @default(10)
+  acknowledgedByUserId String?
+  acknowledgedAt       DateTime?
+  // { "<query>|<location>": page }, page 1..5; advanced when >= 80% of a page was already seen, reset to 1 after 5.
+  searchCursor         Json?
+  lastRunAt            DateTime?
+  runLeaseUntil        DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  siteProject SiteProject @relation(fields: [siteProjectId], references: [id], onDelete: Cascade)
+}
+
+model Prospect {
+  id               String         @id @default(cuid())
+  workspaceId      String
+  siteProjectId    String
+  domain           String
+  websiteUrl       String
+  name             String
+  email            String?
+  emailKind        String?
+  source           ProspectSource
+  query            String?
+  fit              Int?
+  reason           String?
+  size             String?
+  signals          Json?
+  status           ProspectStatus
+  subject          String?
+  body             String?
+  attemptId        String?
+  error            String?
+  sentAt           DateTime?
+  // SMTP | MANUAL
+  sentVia          String?
+  repliedAt        DateTime?
+  unsubscribedAt   DateTime?
+  unsubscribeToken String         @unique
+  countedAt        DateTime?
+  scoredAt         DateTime?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  workspace   Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  siteProject SiteProject @relation(fields: [siteProjectId], references: [id], onDelete: Cascade)
+
+  @@unique([siteProjectId, domain])
+  @@index([workspaceId, domain])
+  @@index([workspaceId, scoredAt])
+  @@index([siteProjectId, status, createdAt])
+  @@index([workspaceId, countedAt])
+}
+
+model ProspectSentHash {
+  id          String   @id @default(cuid())
+  workspaceId String
+  domain      String
+  bodyHash    String
+  sentAt      DateTime
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, domain, bodyHash])
+  @@index([workspaceId, domain, sentAt])
+}
+
+// workspaceId null = global unsubscribe. A partial unique index on (value) WHERE workspaceId IS NULL
+// is added by hand in the migration (NULLs are distinct in Postgres unique indexes).
+model ProspectSuppression {
+  id          String            @id @default(cuid())
+  workspaceId String?
+  value       String
+  // EMAIL | DOMAIN
+  kind        String
+  reason      SuppressionReason
+  createdAt   DateTime          @default(now())
+
+  workspace Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, value])
+  @@index([value])
+}
+
+model SiteMailConnection {
+  id                String    @id @default(cuid())
+  siteProjectId     String    @unique
+  host              String
+  port              Int
+  username          String
+  passwordEncrypted String
+  fromName          String
+  fromAddress       String
+  replyTo           String?
+  verifiedAt        DateTime?
+  connectedByUserId String
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  siteProject SiteProject @relation(fields: [siteProjectId], references: [id], onDelete: Cascade)
 }

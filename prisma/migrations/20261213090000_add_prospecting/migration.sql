@@ -7,15 +7,6 @@ CREATE TYPE "ProspectSource" AS ENUM ('SEARCH', 'CSV');
 -- CreateEnum
 CREATE TYPE "SuppressionReason" AS ENUM ('UNSUBSCRIBE', 'MANUAL', 'IMPORT');
 
--- AlterTable
-ALTER TABLE "Account" ALTER COLUMN "updatedAt" DROP DEFAULT;
-
--- AlterTable
-ALTER TABLE "Session" ALTER COLUMN "updatedAt" DROP DEFAULT;
-
--- AlterTable
-ALTER TABLE "User" ALTER COLUMN "updatedAt" DROP DEFAULT;
-
 -- CreateTable
 CREATE TABLE "ProspectProfile" (
     "id" TEXT NOT NULL,

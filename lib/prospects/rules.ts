@@ -1,0 +1,46 @@
+import { createHash } from "node:crypto";
+
+export type ProspectStatus =
+  | "QUEUED"
+  | "NEW"
+  | "SENDING"
+  | "SENT"
+  | "REPLIED"
+  | "DISCARDED"
+  | "AUTO_DISCARDED"
+  | "NO_EMAIL"
+  | "SUPPRESSED"
+  | "FAILED";
+
+export const RESEND_AFTER_DAYS = 30;
+export const FIT_THRESHOLD = 60;
+export const DEFAULT_DAILY_LIMIT = 10;
+export const MAX_DAILY_LIMIT = 30;
+export const WORKSPACE_DAILY_SCORING = 150;
+export const SCORING_FACTOR = 3;
+export const UNKNOWN_AFTER_MS = 5 * 60_000;
+export const RUN_LEASE_MS = 15 * 60_000;
+export const CSV_MAX_ROWS = 200;
+
+export type ProspectSignals = { matched: string[]; excluded: string[] };
+
+export function bodyHash(body: string): string {
+  const normalized = body
+    .toLowerCase()
+    .replace(/[.,;:!?¡¿"']/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return createHash("sha256").update(normalized).digest("hex");
+}
+
+export function effectiveProspectStatus(
+  p: { status: ProspectStatus; updatedAt: Date },
+  now: Date
+): ProspectStatus | "UNKNOWN" {
+  if (p.status === "SENDING" && now.getTime() - p.updatedAt.getTime() > UNKNOWN_AFTER_MS) return "UNKNOWN";
+  return p.status;
+}
+
+export function passesFit(a: { fit: number; excluded: string[] }): boolean {
+  return a.fit >= FIT_THRESHOLD && a.excluded.length === 0;
+}

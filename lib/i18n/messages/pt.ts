@@ -1185,7 +1185,12 @@ export const pt: Messages = {
     roleUnchanged: "Essa pessoa já tem este papel.",
     rolePrimaryOwner: "O proprietário principal do espaço de trabalho não pode mudar de papel.",
     rolePrimaryOnly: "Só o proprietário principal pode nomear ou remover proprietários.",
-    inviteRateLimited: "Demasiados convites neste momento. Tenta de novo mais tarde."
+    inviteRateLimited: "Demasiados convites neste momento. Tenta de novo mais tarde.",
+    smtpInvalidHost: "O endereço do servidor de correio não é válido.",
+    smtpBlockedAddress: "O endereço do servidor de correio não é permitido.",
+    smtpAuth: "O servidor de correio rejeitou o nome de utilizador ou a palavra-passe.",
+    smtpRejected: "O servidor de correio recusou a mensagem.",
+    smtpUnknown: "Não conseguimos confirmar se o email foi enviado."
   }
 
 };

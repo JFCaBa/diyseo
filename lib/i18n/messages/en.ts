@@ -1187,7 +1187,12 @@ export const en = {
     roleUnchanged: "That person already has this role.",
     rolePrimaryOwner: "The workspace's main owner cannot change role.",
     rolePrimaryOnly: "Only the main owner can make someone an owner or remove an owner.",
-    inviteRateLimited: "Too many invites right now. Please try again later."
+    inviteRateLimited: "Too many invites right now. Please try again later.",
+    smtpInvalidHost: "The mail server address is not valid.",
+    smtpBlockedAddress: "The mail server address is not allowed.",
+    smtpAuth: "The mail server rejected the username or password.",
+    smtpRejected: "The mail server refused the message.",
+    smtpUnknown: "We could not confirm whether the email was sent."
   }
 } as const;
 

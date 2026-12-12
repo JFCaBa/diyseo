@@ -1184,6 +1184,11 @@ export const fr: Messages = {
     roleUnchanged: "Cette personne a déjà ce rôle.",
     rolePrimaryOwner: "Le propriétaire principal de l'espace de travail ne peut pas changer de rôle.",
     rolePrimaryOnly: "Seul le propriétaire principal peut nommer ou retirer un propriétaire.",
-    inviteRateLimited: "Trop d'invitations en ce moment. Veuillez réessayer plus tard."
+    inviteRateLimited: "Trop d'invitations en ce moment. Veuillez réessayer plus tard.",
+    smtpInvalidHost: "L'adresse du serveur de messagerie n'est pas valide.",
+    smtpBlockedAddress: "L'adresse du serveur de messagerie n'est pas autorisée.",
+    smtpAuth: "Le serveur de messagerie a refusé l'identifiant ou le mot de passe.",
+    smtpRejected: "Le serveur de messagerie a refusé le message.",
+    smtpUnknown: "Nous n'avons pas pu confirmer l'envoi de l'e-mail."
   }
 };

@@ -163,7 +163,13 @@ test("quota errors: English output equals the original message, Spanish differs 
     new QuotaError("AI translations are included in the Pro and Agency plans. Upgrade at /billing.", "translationsNotIncluded"),
     new QuotaError("Your trial has ended. Choose a plan at /billing to add sites.", "trialEndedSites"),
     new QuotaError("Your starter plan includes 1 site. Upgrade at /billing to add more.", "sitesLimit", { limit: 1, plan: "starter" }),
-    new QuotaError("Your pro plan includes 3 sites. Upgrade at /billing to add more.", "sitesLimit", { limit: 3, plan: "pro" })
+    new QuotaError("Your pro plan includes 3 sites. Upgrade at /billing to add more.", "sitesLimit", { limit: 3, plan: "pro" }),
+    new QuotaError(
+      "You have used all 100 prospects included in your pro plan this month. Upgrade at /billing or wait until next month.",
+      "prospectsExhausted",
+      { limit: 100, plan: "pro" }
+    ),
+    new QuotaError("Prospecting is included in the Pro and Agency plans. Upgrade at /billing.", "prospectsNotIncluded")
   ];
   for (const error of cases) {
     assert.equal(localizeQuotaError(en, createLocalizeMessage("en"), error), error.message);
@@ -173,6 +179,14 @@ test("quota errors: English output equals the original message, Spanish differs 
   assert.match(localizeQuotaError(es, lm, cases[1]), /starter/);
   assert.match(localizeQuotaError(es, lm, cases[5]), /3 sitios/);
   assert.match(localizeQuotaError(es, lm, cases[4]), /1 sitio\b/);
+  assert.match(localizeQuotaError(es, lm, cases[6]), /100 clientes potenciales/);
+  assert.match(localizeQuotaError(es, lm, cases[6]), /plan pro/);
+  for (const locale of ["pt", "fr"] as const) {
+    const other = createT(locale);
+    const otherLm = createLocalizeMessage(locale);
+    assert.match(localizeQuotaError(other, otherLm, cases[6]), /100/);
+    assert.notEqual(localizeQuotaError(other, otherLm, cases[7]), cases[7].message);
+  }
 });
 
 test("quota errors: other errors go through the static catalog, non-errors give an empty string", () => {

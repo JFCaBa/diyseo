@@ -1020,7 +1020,9 @@ export const fr: Messages = {
     translationsNotIncluded: "Les traductions IA sont incluses dans les offres Pro et Agency. Passez à une offre supérieure sur /billing.",
     trialEndedSites: "Votre essai est terminé. Choisissez une offre sur /billing pour ajouter des sites.",
     sitesLimitOne: "Votre offre {plan} inclut {limit} site. Passez à une offre supérieure sur /billing pour en ajouter d'autres.",
-    sitesLimitOther: "Votre offre {plan} inclut {limit} sites. Passez à une offre supérieure sur /billing pour en ajouter d'autres."
+    sitesLimitOther: "Votre offre {plan} inclut {limit} sites. Passez à une offre supérieure sur /billing pour en ajouter d'autres.",
+    prospectsExhausted: "Vous avez utilisé les {limit} prospects inclus dans votre offre {plan} ce mois-ci. Passez à une offre supérieure sur /billing ou attendez le mois prochain.",
+    prospectsNotIncluded: "La prospection est incluse dans les offres Pro et Agency. Passez à une offre supérieure sur /billing."
   },
   // Static success messages returned by lib/actions.ts, reverse-looked-up like `errors`.
   notices: {

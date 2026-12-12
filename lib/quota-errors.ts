@@ -18,5 +18,9 @@ export function localizeQuotaError(t: T, localizeMessage: LocalizeMessage, error
       return t("quota.trialEndedSites");
     case "sitesLimit":
       return t(limit === 1 ? "quota.sitesLimitOne" : "quota.sitesLimitOther", { limit, plan });
+    case "prospectsExhausted":
+      return t("quota.prospectsExhausted", { limit, plan });
+    case "prospectsNotIncluded":
+      return t("quota.prospectsNotIncluded");
   }
 }

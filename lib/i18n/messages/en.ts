@@ -1023,7 +1023,9 @@ export const en = {
     translationsNotIncluded: "AI translations are included in the Pro and Agency plans. Upgrade at /billing.",
     trialEndedSites: "Your trial has ended. Choose a plan at /billing to add sites.",
     sitesLimitOne: "Your {plan} plan includes {limit} site. Upgrade at /billing to add more.",
-    sitesLimitOther: "Your {plan} plan includes {limit} sites. Upgrade at /billing to add more."
+    sitesLimitOther: "Your {plan} plan includes {limit} sites. Upgrade at /billing to add more.",
+    prospectsExhausted: "You have used all {limit} prospects included in your {plan} plan this month. Upgrade at /billing or wait until next month.",
+    prospectsNotIncluded: "Prospecting is included in the Pro and Agency plans. Upgrade at /billing."
   },
   // Static success messages returned by lib/actions.ts, reverse-looked-up like `errors`.
   notices: {

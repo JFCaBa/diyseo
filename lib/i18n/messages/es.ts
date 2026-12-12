@@ -1023,7 +1023,9 @@ export const es: Messages = {
     translationsNotIncluded: "Las traducciones con IA están incluidas en los planes Pro y Agency. Mejora tu plan en /billing.",
     trialEndedSites: "Tu prueba ha terminado. Elige un plan en /billing para añadir sitios.",
     sitesLimitOne: "Tu plan {plan} incluye {limit} sitio. Mejora tu plan en /billing para añadir más.",
-    sitesLimitOther: "Tu plan {plan} incluye {limit} sitios. Mejora tu plan en /billing para añadir más."
+    sitesLimitOther: "Tu plan {plan} incluye {limit} sitios. Mejora tu plan en /billing para añadir más.",
+    prospectsExhausted: "Has usado los {limit} clientes potenciales incluidos este mes en tu plan {plan}. Mejora tu plan en /billing o espera al mes que viene.",
+    prospectsNotIncluded: "La prospección está incluida en los planes Pro y Agency. Mejora tu plan en /billing."
   },
   notices: {
     siteUpdated: "Sitio actualizado.",

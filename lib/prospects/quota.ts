@@ -88,23 +88,38 @@ export async function scoringCeilingReached(
  * calls reached the site ceiling or WORKSPACE_DAILY_SCORING. A discovery scoring writes `scoredAt = now`; a
  * `rewrite` writes `rewrittenAt = now` instead (scoredAt keeps the discovery time) and is refused when the prospect
  * was already rewritten today, so a draft is rewritten at most once per prospect per day.
+ * Returns false when refused. A rewrite returns the `rewrittenAt` it replaced, read under the same lock, so a
+ * rewrite that does not store its draft can give the day's rewrite back with `releaseRewrite`; a scoring returns null.
  */
 export async function reserveScoring(
   input: { workspaceId: string; siteProjectId: string; prospectId: string; siteDailyCeiling: number; rewrite?: boolean },
   now: Date
-): Promise<boolean> {
+): Promise<false | { previousRewrittenAt: Date | null }> {
   return prisma.$transaction(async (tx) => {
     await lockWorkspace(tx, input.workspaceId);
     const [site, workspace] = await scoredToday(tx, input.workspaceId, input.siteProjectId, now);
     if (site >= input.siteDailyCeiling || workspace >= WORKSPACE_DAILY_SCORING) return false;
 
     const row = { id: input.prospectId, siteProjectId: input.siteProjectId, workspaceId: input.workspaceId };
-    const { count } = input.rewrite
-      ? await tx.prospect.updateMany({
-          where: { ...row, OR: [{ rewrittenAt: null }, { rewrittenAt: { lt: utcDayStart(now) } }] },
-          data: { rewrittenAt: now }
-        })
-      : await tx.prospect.updateMany({ where: row, data: { scoredAt: now } });
-    return count === 1;
+    if (!input.rewrite) {
+      const { count } = await tx.prospect.updateMany({ where: row, data: { scoredAt: now } });
+      return count === 1 ? { previousRewrittenAt: null } : false;
+    }
+
+    const current = await tx.prospect.findFirst({ where: row, select: { rewrittenAt: true } });
+    if (!current) return false;
+    const { count } = await tx.prospect.updateMany({
+      where: { ...row, OR: [{ rewrittenAt: null }, { rewrittenAt: { lt: utcDayStart(now) } }] },
+      data: { rewrittenAt: now }
+    });
+    return count === 1 ? { previousRewrittenAt: current.rewrittenAt } : false;
   });
+}
+
+/**
+ * Gives back a rewrite reserved at `reservedAt` that did not store a new draft: restores the previous `rewrittenAt`,
+ * which frees today's rewrite and its scoring slot. Compare-and-set, so it never undoes a later reservation.
+ */
+export async function releaseRewrite(prospectId: string, reservedAt: Date, previous: Date | null): Promise<void> {
+  await prisma.prospect.updateMany({ where: { id: prospectId, rewrittenAt: reservedAt }, data: { rewrittenAt: previous } });
 }

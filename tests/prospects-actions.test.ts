@@ -206,6 +206,36 @@ test("regenerateProspectDraftAction allows one rewrite per prospect per UTC day,
   assert.doesNotMatch(body, /scoredAt:/);
 });
 
+test("regenerateProspectDraftAction gives the day's rewrite back on every exit that does not store the draft", async () => {
+  const body = await actionSource("regenerateProspectDraftAction");
+  assert.match(body, /ProspectRewriteSchema\.safeParse\(/);
+  assert.doesNotMatch(body, /ProspectIdSchema/);
+  const reserve = body.indexOf("await reserveScoring(");
+  const tryAt = body.indexOf("try {", reserve);
+  assert.ok(reserve > 0 && tryAt > reserve);
+  // The AI failure and the same-draft exits sit inside the try whose finally releases the rewrite.
+  const guarded = body.slice(tryAt);
+  assert.ok(guarded.indexOf("return fail(REWRITE_FAILED);") > 0);
+  assert.ok(guarded.indexOf("return fail(SAME_DRAFT);") > 0);
+  assert.match(
+    guarded,
+    /\} finally \{\s*if \(!saved\) await releaseRewrite\(prospectId, now, reserved\.previousRewrittenAt\);\s*\}/
+  );
+  assert.ok(guarded.indexOf("return fail(SAME_DRAFT);") < guarded.indexOf("} finally {"));
+  assert.ok(guarded.indexOf("return fail(REWRITE_FAILED);") < guarded.indexOf("} finally {"));
+  // saved is set only right after the draft was stored.
+  assert.match(body, /if \(count === 0\) return fail\(DRAFT_NOT_EDITABLE\);\s*saved = true;/);
+});
+
+test("regenerateProspectDraftAction rewrites with a chosen active angle, or the prospect's current one", async () => {
+  const body = await actionSource("regenerateProspectDraftAction");
+  assert.match(body, /archivedAt: null/);
+  assert.match(body, /return fail\(UNKNOWN_ANGLE\);/);
+  assert.match(body, /siteProject: \{ workspaceId: member\.workspaceId \}/);
+  assert.match(body, /buildAssessmentContext\([\s\S]*?, angle\)/);
+  assert.match(body, /data: \{ subject: assessment\.subject, body: assessment\.body, angleId: angle\?\.id \?\? null \}/);
+});
+
 test("AI failures in the prospect actions log only the error name and code", async () => {
   for (const name of ["suggestProspectProfileAction", "regenerateProspectDraftAction"]) {
     const body = await actionSource(name);

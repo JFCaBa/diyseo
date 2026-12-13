@@ -642,6 +642,8 @@ export const MailConnectionSchema = z.object({
 
 export const ProspectIdSchema = z.object({ siteId: z.string().min(1), prospectId: z.string().min(1) });
 
+export const ProspectRewriteSchema = ProspectIdSchema.extend({ angleId: z.string().min(1).optional() });
+
 export const ProspectDraftSchema = z.object({
   siteId: z.string().min(1),
   prospectId: z.string().min(1),

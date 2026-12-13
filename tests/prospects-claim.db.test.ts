@@ -301,7 +301,7 @@ test("scoring stops at the site ceiling and ignores yesterday's scoring", { skip
   const input = (siteDailyCeiling: number) => ({ workspaceId: "pc_wd", siteProjectId: "pc_sd", prospectId: p.id, siteDailyCeiling });
   assert.equal(await quota.reserveScoring(input(2), now), false);
   assert.equal((await prisma.prospect.findUniqueOrThrow({ where: { id: p.id } })).scoredAt, null);
-  assert.equal(await quota.reserveScoring(input(3), now), true);
+  assert.ok(await quota.reserveScoring(input(3), now));
   assert.equal((await prisma.prospect.findUniqueOrThrow({ where: { id: p.id } })).scoredAt?.getTime(), now.getTime());
 });
 
@@ -338,14 +338,14 @@ test("a rewrite reservation: once per prospect per day, sets rewrittenAt not sco
   // Discovered (scored) today: it can still be rewritten once today.
   const p = await prospect("pc_sb", "pc_wb", "once.pc-test.io", { scoredAt: discoveredAt });
   const input = { workspaceId: "pc_wb", siteProjectId: "pc_sb", prospectId: p.id, siteDailyCeiling: 100, rewrite: true };
-  assert.equal(await quota.reserveScoring(input, now), true);
+  assert.ok(await quota.reserveScoring(input, now));
   let row = await prisma.prospect.findUniqueOrThrow({ where: { id: p.id } });
   assert.equal(row.scoredAt?.getTime(), discoveredAt.getTime());
   assert.equal(row.rewrittenAt?.getTime(), now.getTime());
   assert.equal(await quota.reserveScoring(input, now), false);
   // Tomorrow it can be rewritten again.
   const tomorrow = new Date(now.getTime() + DAY);
-  assert.equal(await quota.reserveScoring(input, tomorrow), true);
+  assert.ok(await quota.reserveScoring(input, tomorrow));
   row = await prisma.prospect.findUniqueOrThrow({ where: { id: p.id } });
   assert.equal(row.rewrittenAt?.getTime(), tomorrow.getTime());
 
@@ -358,7 +358,7 @@ test("a rewrite reservation: once per prospect per day, sets rewrittenAt not sco
   assert.equal(await quota.scoringCeilingReached({ ...site, siteDailyCeiling: 2 }, now), true);
   assert.equal(await quota.scoringCeilingReached({ ...site, siteDailyCeiling: 3 }, now), false);
   assert.equal(await quota.reserveScoring({ ...site, prospectId: other.id, siteDailyCeiling: 2 }, now), false);
-  assert.equal(await quota.reserveScoring({ ...site, prospectId: other.id, siteDailyCeiling: 3 }, now), true);
+  assert.ok(await quota.reserveScoring({ ...site, prospectId: other.id, siteDailyCeiling: 3 }, now));
   await prisma.prospect.deleteMany({ where: { id: { in: [q.id, other.id] } } });
 });
 

@@ -15,7 +15,7 @@ import { buildAssessmentContext, errorLogFields, loadCandidateContext, siteScori
 import { footerLang } from "@/lib/prospects/footer";
 import { buildOutgoingMail, isAbsoluteAppOrigin } from "@/lib/prospects/outgoing";
 import { profileSiteDefaults } from "@/lib/prospects/profile-defaults";
-import { prospectingIncluded, reserveScoring, utcDayStart } from "@/lib/prospects/quota";
+import { prospectingIncluded, releaseRewrite, reserveScoring, utcDayStart } from "@/lib/prospects/quota";
 import { bodyHash, CSV_MAX_ROWS, effectiveProspectStatus } from "@/lib/prospects/rules";
 import { SmtpSendError, sendMail, type OutgoingMail, type SmtpSettings } from "@/lib/prospects/smtp";
 import { smtpDeps } from "@/lib/prospects/smtp-transport";
@@ -29,6 +29,7 @@ import {
   ProspectDraftSchema,
   ProspectIdSchema,
   ProspectProfileSchema,
+  ProspectRewriteSchema,
   ResolveUnknownProspectSchema,
   SiteIdSchema,
   SuggestProspectProfileSchema,
@@ -446,19 +447,23 @@ export async function reopenProspectAction(formData: FormData): Promise<Prospect
   return { ok: true };
 }
 
-/** A fresh draft from a new visit of the prospect's site. The new body must differ from every one sent to that domain. */
+/**
+ * A fresh draft from a new visit of the prospect's site, written with the chosen angle (or the prospect's current
+ * one). The new body must differ from every one sent to that domain. A rewrite that does not store a new draft
+ * gives the day's rewrite (and its scoring slot) back.
+ */
 export async function regenerateProspectDraftAction(formData: FormData): Promise<ProspectActionResult> {
   const member = await memberOrNull();
   if (!member) return fail(NOT_FOUND);
-  const parsed = ProspectIdSchema.safeParse(fields(formData));
+  const parsed = ProspectRewriteSchema.safeParse(fields(formData));
   if (!parsed.success) return fail(NOT_FOUND);
-  const { siteId, prospectId } = parsed.data;
+  const { siteId, prospectId, angleId } = parsed.data;
   if (!(await findSiteInWorkspace(siteId, member.workspaceId))) return fail(NOT_FOUND);
 
   const editable = { id: prospectId, siteProjectId: siteId, workspaceId: member.workspaceId, status: { in: ["NEW" as const, "FAILED" as const] } };
   const prospect = await prisma.prospect.findFirst({
     where: editable,
-    select: { websiteUrl: true, domain: true, email: true, emailKind: true, body: true, rewrittenAt: true }
+    select: { websiteUrl: true, domain: true, email: true, emailKind: true, body: true, rewrittenAt: true, angleId: true }
   });
   if (!prospect?.email) return fail(DRAFT_NOT_EDITABLE);
   const now = new Date();
@@ -466,6 +471,23 @@ export async function regenerateProspectDraftAction(formData: FormData): Promise
   // visit or AI call; the reservation below enforces it again under the workspace lock.
   if (prospect.rewrittenAt && prospect.rewrittenAt >= utcDayStart(now)) return fail(REWRITE_ONCE_PER_DAY);
   if (!(await prospectingIncluded(member.workspaceId))) return fail(PLAN_REQUIRED);
+
+  // A chosen angle must be one of the site's active angles; without a choice the prospect keeps its current angle,
+  // even an archived one.
+  const angleSelect = { id: true, name: true, guidance: true } as const;
+  const angle = angleId
+    ? await prisma.prospectAngle.findFirst({
+        where: { id: angleId, siteProjectId: siteId, archivedAt: null, siteProject: { workspaceId: member.workspaceId } },
+        select: angleSelect
+      })
+    : prospect.angleId
+      ? await prisma.prospectAngle.findFirst({
+          where: { id: prospect.angleId, siteProjectId: siteId, siteProject: { workspaceId: member.workspaceId } },
+          select: angleSelect
+        })
+      : null;
+  if (angleId && !angle) return fail(UNKNOWN_ANGLE);
+
   const ctx = await loadCandidateContext(siteId, prisma);
   if (!ctx?.profile.acknowledgedAt) return fail(PROFILE_REQUIRED);
   if (!rewriteAllowed(member.workspaceId)) return fail(TOO_MANY_REWRITES);
@@ -481,25 +503,37 @@ export async function regenerateProspectDraftAction(formData: FormData): Promise
   );
   // A concurrent rewrite of the same prospect that won the reservation also lands here.
   if (!reserved) return fail(SCORING_LIMIT);
-  let assessment;
+
+  // Any exit below that does not store the new draft (AI failure, same draft, prospect changed, a thrown error)
+  // gives the day's rewrite back.
+  let saved = false;
   try {
-    assessment = await getAIGenerationService().assessProspect(
-      buildAssessmentContext(ctx, { url: prospect.websiteUrl, pages: visit.pages, email: prospect.email, emailKind: prospect.emailKind ?? "" })
-    );
-  } catch (error) {
-    console.error("prospect_rewrite_failed", errorLogFields(error));
-    return fail(REWRITE_FAILED);
+    let assessment;
+    try {
+      assessment = await getAIGenerationService().assessProspect(
+        buildAssessmentContext(ctx, { url: prospect.websiteUrl, pages: visit.pages, email: prospect.email, emailKind: prospect.emailKind ?? "" }, angle)
+      );
+    } catch (error) {
+      console.error("prospect_rewrite_failed", errorLogFields(error));
+      return fail(REWRITE_FAILED);
+    }
+
+    const sent = await prisma.prospectSentHash.findMany({
+      where: { workspaceId: member.workspaceId, domain: prospect.domain },
+      select: { bodyHash: true }
+    });
+    const previous = new Set([...sent.map((row) => row.bodyHash), ...(prospect.body ? [bodyHash(prospect.body)] : [])]);
+    if (previous.has(bodyHash(assessment.body))) return fail(SAME_DRAFT);
+
+    const { count } = await prisma.prospect.updateMany({
+      where: editable,
+      data: { subject: assessment.subject, body: assessment.body, angleId: angle?.id ?? null }
+    });
+    if (count === 0) return fail(DRAFT_NOT_EDITABLE);
+    saved = true;
+  } finally {
+    if (!saved) await releaseRewrite(prospectId, now, reserved.previousRewrittenAt);
   }
-
-  const sent = await prisma.prospectSentHash.findMany({
-    where: { workspaceId: member.workspaceId, domain: prospect.domain },
-    select: { bodyHash: true }
-  });
-  const previous = new Set([...sent.map((row) => row.bodyHash), ...(prospect.body ? [bodyHash(prospect.body)] : [])]);
-  if (previous.has(bodyHash(assessment.body))) return fail(SAME_DRAFT);
-
-  const { count } = await prisma.prospect.updateMany({ where: editable, data: { subject: assessment.subject, body: assessment.body } });
-  if (count === 0) return fail(DRAFT_NOT_EDITABLE);
   revalidateProspects(siteId);
   return { ok: true };
 }

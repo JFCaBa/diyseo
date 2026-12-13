@@ -29,7 +29,7 @@ export default async function ProspectsSettingsPage({ params }: ProspectsSetting
     <PageHeader title={t("prospects.settings.title")} description={t("prospects.settings.description")} />
   );
 
-  // Mail connection for the form: never the encrypted password, only whether one is saved.
+  // Mail connection for the form: never the encrypted passwords, only whether one is saved.
   const mailSelect = {
     host: true,
     port: true,
@@ -39,7 +39,12 @@ export default async function ProspectsSettingsPage({ params }: ProspectsSetting
     replyTo: true,
     verifiedAt: true,
     passwordEncrypted: true,
-    updatedAt: true
+    updatedAt: true,
+    imapEnabled: true,
+    imapHost: true,
+    imapUsername: true,
+    imapPasswordEncrypted: true,
+    imapVerifiedAt: true
   } as const;
   const mailProps = (mail: Prisma.SiteMailConnectionGetPayload<{ select: typeof mailSelect }> | null) => ({
     sender: mail ? { fromName: mail.fromName, fromAddress: mail.fromAddress, verifiedAt: mail.verifiedAt?.toISOString() ?? null } : null,
@@ -51,7 +56,12 @@ export default async function ProspectsSettingsPage({ params }: ProspectsSetting
             username: mail.username,
             replyTo: mail.replyTo,
             hasPassword: mail.passwordEncrypted.length > 0,
-            updatedAt: mail.updatedAt.toISOString()
+            updatedAt: mail.updatedAt.toISOString(),
+            imapEnabled: mail.imapEnabled,
+            imapHost: mail.imapHost,
+            imapUsername: mail.imapUsername,
+            hasImapPassword: mail.imapPasswordEncrypted !== null,
+            imapVerifiedAt: mail.imapVerifiedAt?.toISOString() ?? null
           }
         : null
   });

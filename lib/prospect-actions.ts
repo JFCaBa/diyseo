@@ -13,6 +13,8 @@ import { parseProspectCsv, queueCsvRows } from "@/lib/prospects/csv";
 import { activeAngles, saveProfileAngles } from "@/lib/prospects/angles-db";
 import { buildAssessmentContext, errorLogFields, loadCandidateContext, siteScoringCeiling } from "@/lib/prospects/discover";
 import { footerLang } from "@/lib/prospects/footer";
+import { IMAP_PORT, ImapConnectError, effectiveImap, imapSettingsChanged, openInbox } from "@/lib/prospects/imap";
+import { imapDeps } from "@/lib/prospects/imap-transport";
 import { newMessageId } from "@/lib/prospects/reply-rules";
 import { buildOutgoingMail, isAbsoluteAppOrigin } from "@/lib/prospects/outgoing";
 import { profileSiteDefaults } from "@/lib/prospects/profile-defaults";
@@ -87,6 +89,7 @@ const CSV_TOO_LARGE = "The CSV file is too large.";
 const SUPPRESSION_INVALID = "Enter an email address or a domain.";
 const RECENTLY_CONTACTED = "This business was emailed in the last 30 days.";
 const MAIL_SETTINGS_CHANGED = "The mail settings changed during the test. Send a new test email.";
+const TOO_MANY_IMAP_TESTS = "Too many mailbox tests, try again in an hour.";
 const SCORING_LIMIT = "Today's AI limit for prospects is reached, try again tomorrow.";
 const UNKNOWN_ANGLE = "This angle no longer exists. Reload the page and try again.";
 const REWRITE_ONCE_PER_DAY = "This draft was already written today. You can write a new one tomorrow.";
@@ -105,6 +108,7 @@ const HOUR_MS = 60 * 60_000;
 const suggestAllowed = createFixedWindowLimiter({ limit: 10, windowMs: HOUR_MS });
 const rewriteAllowed = createFixedWindowLimiter({ limit: 20, windowMs: HOUR_MS });
 const testEmailAllowed = createFixedWindowLimiter({ limit: 5, windowMs: HOUR_MS });
+const testImapAllowed = createFixedWindowLimiter({ limit: 5, windowMs: HOUR_MS });
 
 const fail = (error: string): Failure => ({ ok: false, error });
 
@@ -236,7 +240,7 @@ export async function saveMailConnectionAction(formData: FormData): Promise<Pros
   if (!owner) return fail(OWNER_ONLY);
   const parsed = MailConnectionSchema.safeParse(fields(formData));
   if (!parsed.success) return parseFailure(parsed.error.issues);
-  const { siteId, password, ...settings } = parsed.data;
+  const { siteId, password, imapEnabled, imapHost, imapUsername, imapPassword, imapUseSmtpPassword, ...settings } = parsed.data;
   if (!(await findSiteInWorkspace(siteId, owner.workspaceId))) return fail(NOT_FOUND);
   if (!(await prospectingIncluded(owner.workspaceId))) return fail(PLAN_REQUIRED);
 
@@ -244,12 +248,13 @@ export async function saveMailConnectionAction(formData: FormData): Promise<Pros
   if (!existing && !password) return fail(PASSWORD_REQUIRED);
 
   let passwordEncrypted = existing?.passwordEncrypted ?? "";
-  if (password) {
-    try {
-      passwordEncrypted = encryptToken(password);
-    } catch (error) {
-      return fail(error instanceof SocialConfigError ? MAIL_NOT_CONFIGURED : RETRY);
-    }
+  // Ticking "use the sending password" drops the own IMAP password (null inherits the SMTP one).
+  let imapPasswordEncrypted = imapUseSmtpPassword ? null : (existing?.imapPasswordEncrypted ?? null);
+  try {
+    if (password) passwordEncrypted = encryptToken(password);
+    if (imapPassword && !imapUseSmtpPassword) imapPasswordEncrypted = encryptToken(imapPassword);
+  } catch (error) {
+    return fail(error instanceof SocialConfigError ? MAIL_NOT_CONFIGURED : RETRY);
   }
 
   // Any change (including a new password) needs a fresh test email before prospects can be sent.
@@ -263,11 +268,24 @@ export async function saveMailConnectionAction(formData: FormData): Promise<Pros
     existing.fromAddress === settings.fromAddress &&
     existing.replyTo === settings.replyTo;
 
+  // A different mailbox or credentials to read: the reading test and the read position start over.
+  // Turning reading off keeps the stored fields (it only stops reading).
+  const imapCredentials = { host: settings.host, username: settings.username, passwordEncrypted, imapHost, imapUsername, imapPasswordEncrypted };
+  const imapReset = imapSettingsChanged(existing, imapCredentials)
+    ? { imapVerifiedAt: null, imapUidValidity: null, imapLastUid: null, imapError: null }
+    : {};
+
   const data = {
     ...settings,
     passwordEncrypted,
     connectedByUserId: owner.userId,
-    verifiedAt: unchanged ? existing.verifiedAt : null
+    verifiedAt: unchanged ? existing.verifiedAt : null,
+    imapEnabled,
+    imapHost,
+    imapUsername,
+    imapPasswordEncrypted,
+    imapPort: imapEnabled ? IMAP_PORT : (existing?.imapPort ?? null),
+    ...imapReset
   };
   await prisma.siteMailConnection.upsert({
     where: { siteProjectId: siteId },
@@ -317,6 +335,47 @@ export async function testMailConnectionAction(formData: FormData): Promise<Pros
   const { count } = await prisma.siteMailConnection.updateMany({
     where: { siteProjectId: siteId, updatedAt: connection.updatedAt },
     data: { verifiedAt: new Date() }
+  });
+  revalidateProspects(siteId);
+  if (count === 0) return fail(MAIL_SETTINGS_CHANGED);
+  return { ok: true };
+}
+
+/** Opens the site's INBOX read-only with the saved settings and closes it again. Nothing is read. */
+export async function testImapConnectionAction(formData: FormData): Promise<ProspectActionResult> {
+  const owner = await ownerOrNull();
+  if (!owner) return fail(OWNER_ONLY);
+  const parsed = SiteIdSchema.safeParse(fields(formData));
+  if (!parsed.success) return fail(NOT_FOUND);
+  const { siteId } = parsed.data;
+  if (!(await findSiteInWorkspace(siteId, owner.workspaceId))) return fail(NOT_FOUND);
+  if (!(await prospectingIncluded(owner.workspaceId))) return fail(PLAN_REQUIRED);
+
+  const connection = await prisma.siteMailConnection.findUnique({ where: { siteProjectId: siteId } });
+  if (!connection) return fail(NO_MAIL_CONNECTION);
+  if (!testImapAllowed(siteId)) return fail(TOO_MANY_IMAP_TESTS);
+
+  const effective = effectiveImap(connection);
+  let password: string;
+  try {
+    password = decryptToken(effective.passwordEncrypted);
+  } catch (error) {
+    return fail(error instanceof SocialConfigError ? MAIL_NOT_CONFIGURED : PASSWORD_UNREADABLE);
+  }
+
+  try {
+    const reader = await openInbox({ host: effective.host, port: IMAP_PORT, username: effective.username, password }, imapDeps);
+    await reader.close();
+  } catch (error) {
+    if (error instanceof ImapConnectError) return fail(error.message);
+    console.error("prospect_imap_test_failed", { siteId });
+    return fail(RETRY);
+  }
+
+  // Verified only if the settings tested are still the saved ones.
+  const { count } = await prisma.siteMailConnection.updateMany({
+    where: { siteProjectId: siteId, updatedAt: connection.updatedAt },
+    data: { imapVerifiedAt: new Date() }
   });
   revalidateProspects(siteId);
   if (count === 0) return fail(MAIL_SETTINGS_CHANGED);

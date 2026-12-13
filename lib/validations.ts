@@ -615,6 +615,7 @@ export const SuggestProspectProfileSchema = z.object({
 
 const MAIL_FROM_INVALID = "Enter a valid sender email address.";
 const MAIL_REPLY_TO_INVALID = "Enter a valid reply-to email address, or leave it empty.";
+const IMAP_HOST_INVALID = "The mailbox server address is not valid.";
 
 export const MailConnectionSchema = z.object({
   siteId: z.string().min(1),
@@ -637,7 +638,27 @@ export const MailConnectionSchema = z.object({
     .max(254, MAIL_REPLY_TO_INVALID)
     .default("")
     .refine((value) => value === "" || z.string().email().safeParse(value).success, MAIL_REPLY_TO_INVALID)
-    .transform((value) => value || null)
+    .transform((value) => value || null),
+  // Reading replies (IMAP, port 993 only, so no port field). Empty host or username inherits the SMTP one.
+  imapEnabled: checkbox,
+  imapHost: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .max(253, IMAP_HOST_INVALID)
+    .default("")
+    .refine((value) => value === "" || isVerifiableHost(value), IMAP_HOST_INVALID)
+    .transform((value) => value || null),
+  imapUsername: z
+    .string()
+    .trim()
+    .max(254, "Enter a mailbox username of up to 254 characters.")
+    .default("")
+    .transform((value) => value || null),
+  // Empty keeps the stored IMAP password (or the SMTP one if none is stored). Never trimmed.
+  imapPassword: z.string().max(500, "The mailbox password is too long.").default(""),
+  // Ticked: drop the own IMAP password and use the SMTP one again (imapPassword is then ignored).
+  imapUseSmtpPassword: checkbox
 });
 
 export const ProspectIdSchema = z.object({ siteId: z.string().min(1), prospectId: z.string().min(1) });

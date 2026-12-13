@@ -4,7 +4,13 @@ import { useState, useTransition } from "react";
 
 import { useLocale, useLocalizeMessage, useT } from "@/components/i18n-provider";
 import { formatDateMedium } from "@/lib/i18n/translate";
-import { disconnectMailAction, saveMailConnectionAction, testMailConnectionAction, type ProspectActionResult } from "@/lib/prospect-actions";
+import {
+  disconnectMailAction,
+  saveMailConnectionAction,
+  testImapConnectionAction,
+  testMailConnectionAction,
+  type ProspectActionResult
+} from "@/lib/prospect-actions";
 
 type Props = {
   siteId: string;
@@ -15,7 +21,20 @@ type Props = {
    * Server settings, for the owner only. The password itself never reaches the browser: only whether one is saved.
    * `updatedAt` keys the form, so it resets to the saved values after a save or a disconnect.
    */
-  settings: { host: string; port: number; username: string; replyTo: string | null; hasPassword: boolean; updatedAt: string } | null;
+  settings: {
+    host: string;
+    port: number;
+    username: string;
+    replyTo: string | null;
+    hasPassword: boolean;
+    updatedAt: string;
+    /** Reading replies over IMAP. Null host or username means the SMTP one; the IMAP password itself never reaches the browser either. */
+    imapEnabled: boolean;
+    imapHost: string | null;
+    imapUsername: string | null;
+    hasImapPassword: boolean;
+    imapVerifiedAt: string | null;
+  } | null;
   /** The plan has no prospecting: the owner can only disconnect the mail server (save and test need the plan). */
   disconnectOnly?: boolean;
 };
@@ -26,6 +45,7 @@ const secondary = `${btn} border border-line bg-white text-ink hover:bg-mist`;
 const danger = `${btn} border border-red-200 text-red-700 hover:bg-red-50`;
 const input = "mt-1 w-full rounded-2xl border border-line px-4 py-2 text-sm font-normal";
 const label = "text-sm font-medium text-ink";
+const hint = "mt-1 block text-xs font-normal text-slate-500";
 
 export function SiteMailConnectionForm({ siteId, isOwner, sender, settings, disconnectOnly = false }: Props) {
   const t = useT();
@@ -64,11 +84,21 @@ export function SiteMailConnectionForm({ siteId, isOwner, sender, settings, disc
 
       {isOwner ? (
         <>
+          {sender && settings?.imapEnabled ? (
+            <p className={`mt-1 text-sm ${settings.imapVerifiedAt ? "text-emerald-700" : "text-amber-700"}`}>
+              {settings.imapVerifiedAt ? t("prospects.mail.imapVerified") : t("prospects.mail.imapNotVerified")}
+            </p>
+          ) : null}
           {sender ? (
             <div className="mt-4 flex flex-wrap items-center gap-2">
               {disconnectOnly ? null : (
                 <button type="button" className={secondary} disabled={pending} onClick={() => run(testMailConnectionAction, new FormData(), t("prospects.mail.testSent"))}>
                   {t("prospects.mail.test")}
+                </button>
+              )}
+              {disconnectOnly || !settings?.imapEnabled ? null : (
+                <button type="button" className={secondary} disabled={pending} onClick={() => run(testImapConnectionAction, new FormData(), t("prospects.mail.imapTested"))}>
+                  {t("prospects.mail.imapTest")}
                 </button>
               )}
               {confirmDisconnect ? (
@@ -99,8 +129,10 @@ export function SiteMailConnectionForm({ siteId, isOwner, sender, settings, disc
                   e.preventDefault();
                   const formEl = e.currentTarget;
                   run(saveMailConnectionAction, new FormData(formEl), t("prospects.mail.saved"), () => {
-                    const password = formEl.elements.namedItem("password");
-                    if (password instanceof HTMLInputElement) password.value = "";
+                    for (const name of ["password", "imapPassword"]) {
+                      const field = formEl.elements.namedItem(name);
+                      if (field instanceof HTMLInputElement) field.value = "";
+                    }
                   });
                 }}
               >
@@ -142,6 +174,43 @@ export function SiteMailConnectionForm({ siteId, isOwner, sender, settings, disc
                   {t("prospects.mail.replyTo")}
                   <input name="replyTo" type="email" defaultValue={settings?.replyTo ?? ""} className={input} />
                 </label>
+                <div className="md:col-span-2 mt-2 border-t border-line pt-4">
+                  <label className="flex items-center gap-2 text-sm font-medium text-ink">
+                    <input name="imapEnabled" type="checkbox" defaultChecked={settings?.imapEnabled ?? false} />
+                    {t("prospects.mail.imapEnabled")}
+                  </label>
+                  <p className="mt-1 text-xs text-slate-500">
+                    {t("prospects.mail.imapReadOnlyHint")} {t("prospects.mail.imapPortNote")}
+                  </p>
+                </div>
+                <label className={label}>
+                  {t("prospects.mail.imapHost")}
+                  <input name="imapHost" defaultValue={settings?.imapHost ?? ""} placeholder={t("prospects.mail.imapHostPlaceholder")} className={input} />
+                  <span className={hint}>{t("prospects.mail.imapSameAsSending")}</span>
+                </label>
+                <label className={label}>
+                  {t("prospects.mail.imapUsername")}
+                  <input name="imapUsername" autoComplete="off" defaultValue={settings?.imapUsername ?? ""} className={input} />
+                  <span className={hint}>{t("prospects.mail.imapSameAsSending")}</span>
+                </label>
+                <label className={label}>
+                  {t("prospects.mail.imapPassword")}
+                  <input
+                    name="imapPassword"
+                    type="password"
+                    autoComplete="new-password"
+                    placeholder={settings?.hasImapPassword ? t("prospects.mail.imapPasswordKeep") : t("prospects.mail.imapPasswordSame")}
+                    className={input}
+                  />
+                </label>
+                {settings?.hasImapPassword ? (
+                  <label className="flex items-center gap-2 self-end pb-2 text-sm text-ink">
+                    <input name="imapUseSmtpPassword" type="checkbox" />
+                    {t("prospects.mail.imapUseSmtpPassword")}
+                  </label>
+                ) : (
+                  <div />
+                )}
                 <div className="flex items-end">
                   <button type="submit" className={primary} disabled={pending}>
                     {pending ? t("prospects.mail.saving") : t("prospects.mail.save")}

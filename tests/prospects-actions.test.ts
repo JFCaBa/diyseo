@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { CSV_MAX_ROWS } from "@/lib/prospects/rules";
 import { parseProspectCsv } from "@/lib/prospects/csv";
+import { imapSettingsChanged } from "@/lib/prospects/imap";
 import { buildOutgoingMail } from "@/lib/prospects/outgoing";
 import {
   MailConnectionSchema,
@@ -119,6 +120,75 @@ test("MailConnectionSchema accepts ports 465/587 only, an optional password and 
   assert.equal(MailConnectionSchema.safeParse({ ...connection, fromAddress: "nope" }).success, false);
   assert.equal(MailConnectionSchema.safeParse({ ...connection, replyTo: "nope" }).success, false);
   assert.equal(MailConnectionSchema.parse({ ...connection, replyTo: "r@example.com" }).replyTo, "r@example.com");
+});
+
+test("MailConnectionSchema reads the IMAP fields: checkboxes, empty means inherit", () => {
+  const off = MailConnectionSchema.parse(connection);
+  assert.equal(off.imapEnabled, false);
+  assert.equal(off.imapHost, null);
+  assert.equal(off.imapUsername, null);
+  assert.equal(off.imapPassword, "");
+  assert.equal(off.imapUseSmtpPassword, false);
+
+  const on = MailConnectionSchema.parse({
+    ...connection,
+    imapEnabled: "on",
+    imapHost: " IMAP.Example.com ",
+    imapUsername: " lee@example.com ",
+    imapPassword: " pa ss ",
+    imapUseSmtpPassword: "on"
+  });
+  assert.equal(on.imapEnabled, true);
+  assert.equal(on.imapHost, "imap.example.com");
+  assert.equal(on.imapUsername, "lee@example.com");
+  assert.equal(on.imapPassword, " pa ss ");
+  assert.equal(on.imapUseSmtpPassword, true);
+
+  assert.equal(MailConnectionSchema.safeParse({ ...connection, imapHost: "localhost" }).success, false);
+  assert.equal(MailConnectionSchema.safeParse({ ...connection, imapHost: "10.0.0.1" }).success, false);
+  assert.equal(MailConnectionSchema.safeParse({ ...connection, imapUsername: "x".repeat(255) }).success, false);
+  assert.equal(MailConnectionSchema.safeParse({ ...connection, imapPassword: "x".repeat(501) }).success, false);
+});
+
+const imapSaved = {
+  host: "smtp.example.com",
+  username: "hola@example.com",
+  passwordEncrypted: "enc-smtp",
+  imapHost: null,
+  imapUsername: null,
+  imapPasswordEncrypted: null
+};
+
+test("imapSettingsChanged: the same values are unchanged", () => {
+  assert.equal(imapSettingsChanged(imapSaved, { ...imapSaved }), false);
+  // A change that does not alter the effective value (SMTP host change while IMAP has its own host).
+  const ownHost = { ...imapSaved, imapHost: "imap.example.com" };
+  assert.equal(imapSettingsChanged(ownHost, { ...ownHost, host: "smtp2.example.com" }), false);
+});
+
+test("imapSettingsChanged: a new SMTP password counts while the IMAP password is inherited", () => {
+  assert.equal(imapSettingsChanged(imapSaved, { ...imapSaved, passwordEncrypted: "enc-smtp-2" }), true);
+  const own = { ...imapSaved, imapPasswordEncrypted: "enc-imap" };
+  assert.equal(imapSettingsChanged(own, { ...own, passwordEncrypted: "enc-smtp-2" }), false);
+});
+
+test("imapSettingsChanged: a host or username change counts, inherited or own", () => {
+  assert.equal(imapSettingsChanged(imapSaved, { ...imapSaved, host: "smtp2.example.com" }), true);
+  assert.equal(imapSettingsChanged(imapSaved, { ...imapSaved, imapHost: "imap.example.com" }), true);
+  assert.equal(imapSettingsChanged(imapSaved, { ...imapSaved, username: "otro@example.com" }), true);
+  assert.equal(imapSettingsChanged(imapSaved, { ...imapSaved, imapUsername: "lee@example.com" }), true);
+  // Setting the IMAP host to the SMTP host explicitly is the same effective host.
+  assert.equal(imapSettingsChanged(imapSaved, { ...imapSaved, imapHost: "smtp.example.com" }), false);
+});
+
+test("imapSettingsChanged: going back to the SMTP password counts", () => {
+  const own = { ...imapSaved, imapPasswordEncrypted: "enc-imap" };
+  assert.equal(imapSettingsChanged(own, { ...own, imapPasswordEncrypted: null }), true);
+  assert.equal(imapSettingsChanged(imapSaved, { ...imapSaved, imapPasswordEncrypted: "enc-imap" }), true);
+});
+
+test("imapSettingsChanged: a first save counts", () => {
+  assert.equal(imapSettingsChanged(null, imapSaved), true);
 });
 
 test("ProspectDraftSchema refuses deceptive or long subjects and long bodies", () => {

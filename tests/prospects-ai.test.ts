@@ -261,14 +261,11 @@ test("with pain points the prompt lists them, gives the objection and asks for t
   assert.match(prompt, /--- PAIN POINTS ---\n- No-shows\n- Patients drop out\n/);
   assert.ok(prompt.includes("\nObjection to answer: It does not replace your staff.\n"));
   assert.match(prompt, /at most 170 words/);
-  assert.match(prompt, /hook/);
-  assert.match(prompt, /2 to 4 of the pain points as a plain-text list/);
-  assert.match(prompt, /the solution/);
-  assert.match(prompt, /the objection/);
-  assert.match(prompt, /one call to action/);
-  assert.ok(prompt.indexOf("hook") < prompt.indexOf("2 to 4 of the pain points"));
-  assert.ok(prompt.indexOf("2 to 4 of the pain points") < prompt.indexOf("the solution"));
-  assert.ok(prompt.indexOf("the solution") < prompt.indexOf("the objection"));
+  const order = ["(1) a one-sentence hook", "(2) both pain points above as a plain-text list", "(3) the solution", "(4) the objection answered", "(5) one call to action"];
+  const positions = order.map((marker) => prompt.indexOf(marker));
+  assert.ok(positions.every((position) => position >= 0), String(positions));
+  assert.deepEqual([...positions].sort((a, b) => a - b), positions);
+  assert.ok(prompt.includes("- Use only the pain points listed above; never add others."));
   assert.match(prompt, /patterns seen in similar businesses/);
   assert.match(prompt, /never as facts about this recipient/);
   // The existing rules stay.
@@ -283,6 +280,9 @@ test("with pain points and no objection there is no objection line", async () =>
   const prompt = buildProspectAssessmentSystemPrompt({ ...context, profile: { ...context.profile, painPoints: "Month-end rush\nLate receipts", objection: "" } });
   assert.match(prompt, /--- PAIN POINTS ---\n- Month-end rush\n- Late receipts\n/);
   assert.ok(!prompt.includes("Objection to answer"));
+  assert.ok(prompt.includes("(3) the solution"));
+  assert.ok(prompt.includes("(4) one call to action."));
+  assert.ok(!prompt.includes("(4) the objection"));
 });
 
 test("with an angle and pain points the hook follows the angle", async () => {
@@ -299,4 +299,31 @@ test("the AI draft may have up to 170 words and 1600 characters", () => {
   assert.equal(ProspectAssessmentSchema.safeParse({ ...valid, body: body165 }).success, true);
   assert.equal(ProspectAssessmentSchema.safeParse({ ...valid, body: Array(171).fill("ab").join(" ") }).success, false);
   assert.equal(ProspectAssessmentSchema.safeParse({ ...valid, body: "x".repeat(1601) }).success, false);
+});
+
+test("the number of pains asked for never exceeds the pains given", async () => {
+  const { buildProspectAssessmentSystemPrompt } = await import("@/lib/ai/prompts");
+  const withPains = (painPoints: string) =>
+    buildProspectAssessmentSystemPrompt({ ...context, profile: { ...context.profile, painPoints, objection: "" } });
+  const one = withPains("Month-end rush");
+  assert.ok(one.includes("(2) the pain point above as a plain-text list"));
+  assert.doesNotMatch(one, /2 to \d/);
+  assert.ok(one.includes("- Use only the pain points listed above; never add others."));
+  assert.ok(withPains("No-shows\nLate cancellations\nPatients drop out").includes("(2) 2 to 3 of the pain points above as a plain-text list"));
+  assert.ok(withPains("A\nB\nC\nD").includes("(2) 2 to 4 of the pain points above as a plain-text list"));
+});
+
+test("the draft error messages state the current limits", async () => {
+  const { DRAFT_MAX_CHARS, DRAFT_MAX_WORDS } = await import("@/lib/prospects/rules");
+  const { en } = await import("@/lib/i18n/messages/en");
+  const { ProspectDraftSchema } = await import("@/lib/validations");
+  assert.ok(en.errors.draftBodyLength.includes(String(DRAFT_MAX_CHARS)));
+  assert.ok(en.errors.draftBodyWords.includes(String(DRAFT_MAX_WORDS)));
+  const draft = { siteId: "s", prospectId: "p", subject: "A question" };
+  const tooLong = ProspectDraftSchema.safeParse({ ...draft, body: "x".repeat(DRAFT_MAX_CHARS + 1) });
+  assert.deepEqual(tooLong.error?.issues.map((issue) => issue.message), [en.errors.draftBodyLength]);
+  const tooMany = ProspectDraftSchema.safeParse({ ...draft, body: "word ".repeat(DRAFT_MAX_WORDS + 1) });
+  assert.deepEqual(tooMany.error?.issues.map((issue) => issue.message), [en.errors.draftBodyWords]);
+  const aiTooMany = ProspectAssessmentSchema.safeParse({ ...valid, body: "ab ".repeat(DRAFT_MAX_WORDS + 1) });
+  assert.match(aiTooMany.error?.issues[0]?.message ?? "", new RegExp(`at most ${DRAFT_MAX_WORDS} words`));
 });

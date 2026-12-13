@@ -278,6 +278,13 @@ export function buildProspectAssessmentSystemPrompt(context: ProspectAssessmentC
   const painPoints = profile.painPoints.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   const problemFirst = painPoints.length > 0;
   const objection = problemFirst ? profile.objection.trim() : "";
+  // Never ask for more pains than the profile gives: a model told to list two from one would invent the second.
+  const painCount =
+    painPoints.length === 1
+      ? "the pain point above"
+      : painPoints.length === 2
+        ? "both pain points above"
+        : `2 to ${Math.min(4, painPoints.length)} of the pain points above`;
   return [
     "You are a careful B2B outreach assistant. You decide whether a candidate business is a good customer for " + siteName + " and, if so, draft one short personalised cold email.",
     `Write reason, sizeEvidence, freeEmailEvidence, subject and body in this exact language: ${language}.`,
@@ -342,8 +349,9 @@ export function buildProspectAssessmentSystemPrompt(context: ProspectAssessmentC
     ...(angle ? ["- Lead with the angle above; do not mix in other angles."] : []),
     ...(problemFirst
       ? [
-          "- After the greeting, write the body in this order: (1) a one-sentence hook about one of the pain points, tied to something concrete on the recipient's own site; (2) 2 to 4 of the pain points as a plain-text list, one per line starting with \"- \"; (3) the solution in one short paragraph, using only facts from the profile and the Brand DNA; " +
+          "- After the greeting, write the body in this order: (1) a one-sentence hook about one of the pain points, tied to something concrete on the recipient's own site; (2) " + painCount + " as a plain-text list, one per line starting with \"- \"; (3) the solution in one short paragraph, using only facts from the profile and the Brand DNA; " +
             (objection ? "(4) the objection answered in one or two sentences; (5) one call to action." : "(4) one call to action."),
+          "- Use only the pain points listed above; never add others.",
           '- Present the pain points as patterns seen in similar businesses ("what we see in businesses like yours"), never as facts about this recipient: do not claim the recipient has any of these problems.',
           ...(angle ? ["- The hook follows the angle above: open with the pain point that fits it best."] : [])
         ]

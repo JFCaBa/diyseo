@@ -487,6 +487,71 @@ test("an AI failure on a QUEUED row sets it aside as AUTO_DISCARDED and the run 
   assert.deepEqual(logged, [["prospect_assessment_failed", { name: "Error", code: undefined }]]);
 });
 
+async function quietly<T>(fn: () => Promise<T>): Promise<T> {
+  const original = console.error;
+  console.error = () => {};
+  try {
+    return await fn();
+  } finally {
+    console.error = original;
+  }
+}
+
+test("3 assessment failures in a row stop the run with 'ai' and make those candidates retryable", { skip }, async () => {
+  const ws = await workspace();
+  const s = await site(ws);
+  const [csv1, csv2, web1, web2] = [d("csv1"), d("csv2"), d("web1"), d("web2")];
+  await prospect(s, ws, csv1, { status: "QUEUED", source: "CSV", createdAt: new Date(Date.now() - 2000) });
+  await prospect(s, ws, csv2, { status: "QUEUED", source: "CSV", createdAt: new Date(Date.now() - 1000) });
+  const { deps, assessed, visits } = fakes({
+    hits: (_q, page) => (page === 1 ? [hit(web1), hit(web2)] : []),
+    pages: {
+      [`https://${csv1}`]: `<p>info@${csv1}</p>`,
+      [`https://${csv2}`]: `<p>info@${csv2}</p>`,
+      [`https://${web1}/`]: `<p>info@${web1}</p>`,
+      [`https://${web2}/`]: `<p>info@${web2}</p>`
+    }
+    // No fake assessments: the AI throws for every candidate.
+  });
+
+  const result = await quietly(() => discover.runProspectingForSite(s, deps));
+
+  assert.equal(result.stoppedBy, "ai");
+  assert.deepEqual(assessed, [`https://${csv1}`, `https://${csv2}`, `https://${web1}/`]);
+  assert.ok(!visits.includes(`https://${web2}/`));
+  for (const domain of [csv1, csv2]) {
+    const row = await prisma.prospect.findUniqueOrThrow({ where: { siteProjectId_domain: { siteProjectId: s, domain } } });
+    assert.deepEqual([row.status, row.reason, row.email, row.signals], ["QUEUED", null, null, null]);
+  }
+  assert.equal(await statusOf(s, web1), null);
+  assert.equal(await statusOf(s, web2), null);
+});
+
+test("a successful assessment resets the failure streak: isolated failures stay AUTO_DISCARDED and the run goes on", { skip }, async () => {
+  const ws = await workspace();
+  const s = await site(ws);
+  const [bad1, good, bad2, bad3, good2] = [d("bad1"), d("good"), d("bad2"), d("bad3"), d("good2")];
+  await prospect(s, ws, bad1, { status: "QUEUED", source: "CSV" });
+  const { deps, assessed } = fakes({
+    hits: (_q, page) => (page === 1 ? [hit(good), hit(bad2), hit(bad3), hit(good2)] : []),
+    pages: Object.fromEntries([
+      [`https://${bad1}`, `<p>info@${bad1}</p>`],
+      ...[good, bad2, bad3, good2].map((x) => [`https://${x}/`, `<p>info@${x}</p>`])
+    ]),
+    fit: { [`https://${good}/`]: assessment(80), [`https://${good2}/`]: assessment(80) }
+  });
+
+  const result = await quietly(() => discover.runProspectingForSite(s, deps));
+
+  assert.equal(result.stoppedBy, undefined);
+  assert.equal(assessed.length, 5);
+  assert.equal(result.drafted, 2);
+  for (const domain of [bad1, bad2, bad3]) {
+    const row = await prisma.prospect.findUniqueOrThrow({ where: { siteProjectId_domain: { siteProjectId: s, domain } } });
+    assert.deepEqual([row.status, row.reason], ["AUTO_DISCARDED", "assessment_failed"]);
+  }
+});
+
 test("recently emailed QUEUED rows do not take the daily window from a newer QUEUED row", { skip }, async () => {
   const ws = await workspace();
   const s = await site(ws, { dailyLimit: 2, lastRunAt: new Date() });

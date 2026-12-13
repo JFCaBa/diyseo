@@ -49,13 +49,15 @@ export type RunResult = {
   scored: number;
   drafted: number;
   noEmail: number;
-  stoppedBy?: "quota" | "daily" | "scoring" | "deadline";
+  /** "ai": MAX_AI_FAILURE_STREAK assessments in a row failed (likely a provider outage); those rows were made retryable. */
+  stoppedBy?: "quota" | "daily" | "scoring" | "deadline" | "ai";
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_PAGE = 5;
 const SEEN_RATIO_TO_ADVANCE = 0.8;
 const DUE_SCAN_PAGE = 100;
+const MAX_AI_FAILURE_STREAK = 3;
 
 export function defaultDiscoverDeps(): DiscoverDeps {
   return {
@@ -354,14 +356,40 @@ export async function runProspectingForSite(siteId: string, deps: DiscoverDeps):
       return result;
     }
 
+    // Domains whose assessment failed since the last one that succeeded.
+    let failureStreak: string[] = [];
     const runDeps: DiscoverDeps = {
       ...deps,
       ai: {
-        assessProspect: (assessCtx) => {
+        assessProspect: async (assessCtx) => {
           result.scored++;
-          return deps.ai.assessProspect(assessCtx);
+          const assessment = await deps.ai.assessProspect(assessCtx);
+          failureStreak = [];
+          return assessment;
         }
       }
+    };
+
+    /**
+     * Several failures in a row point at the provider, not the candidates: undo the streak's discards so those
+     * candidates are tried again later (a CSV row goes back to QUEUED; a search row is deleted so the domain can be
+     * found again) and stop the run.
+     */
+    const stopForAiOutage = async () => {
+      const streakRows = {
+        siteProjectId: siteId,
+        domain: { in: failureStreak },
+        status: "AUTO_DISCARDED" as const,
+        reason: ASSESSMENT_FAILED_REASON,
+        countedAt: null
+      };
+      await db.prospect.updateMany({
+        where: { ...streakRows, source: "CSV" },
+        data: { status: "QUEUED", reason: null, signals: Prisma.DbNull, email: null, emailKind: null }
+      });
+      await db.prospect.deleteMany({ where: { ...streakRows, source: "SEARCH" } });
+      console.error("prospect_run_stopped_ai_failures", { siteId, failures: failureStreak.length });
+      result.stoppedBy = "ai";
     };
 
     /** True (and stoppedBy "deadline") once the run is out of time. */
@@ -372,8 +400,16 @@ export async function runProspectingForSite(siteId: string, deps: DiscoverDeps):
     };
 
     /** Tallies an outcome; true when the run must stop. */
-    const tally = (outcome: CandidateOutcome): boolean => {
+    const tally = async (outcome: CandidateOutcome, url: string): Promise<boolean> => {
       if (outcome === "no_email") result.noEmail++;
+      if (outcome === "failed") {
+        const domain = registrableDomain(url);
+        if (domain) failureStreak.push(domain);
+        if (failureStreak.length >= MAX_AI_FAILURE_STREAK) {
+          await stopForAiOutage();
+          return true;
+        }
+      }
       if (outcome === "quota" || outcome === "scoring") {
         result.stoppedBy = outcome;
         return true;
@@ -401,7 +437,8 @@ export async function runProspectingForSite(siteId: string, deps: DiscoverDeps):
     for (const row of queuedRows) {
       if (pastDeadline()) return result;
       result.found++;
-      if (tally(await processCandidate({ name: row.name, url: row.websiteUrl, source: "csv" }, ctx, runDeps))) return result;
+      const outcome = await processCandidate({ name: row.name, url: row.websiteUrl, source: "csv" }, ctx, runDeps);
+      if (await tally(outcome, row.websiteUrl)) return result;
     }
 
     // Already ran today: this run was only for CSV rows queued since, so no search is bought.
@@ -435,7 +472,7 @@ export async function runProspectingForSite(siteId: string, deps: DiscoverDeps):
 
         for (const hit of hits) {
           if (pastDeadline()) return result;
-          if (tally(await processCandidate(hit, ctx, runDeps))) return result;
+          if (await tally(await processCandidate(hit, ctx, runDeps), hit.url)) return result;
         }
       }
       active = active.filter((pair) => (nextPage.get(pair.key) ?? 1) <= MAX_PAGE);

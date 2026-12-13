@@ -72,8 +72,9 @@ test("parseBounce reads a permanent DSN with the original id", async () => {
   const b = await parseBounce(fx("dsn-5.1.1.eml"));
   assert.ok(b);
   assert.equal(b.permanent, true);
-  assert.deepEqual(b.originalMessageIds, ["<orig@example.com>", "<ref1@example.com>"]);
+  assert.deepEqual(b.originalMessageIds, ["<orig@example.com>"]);
   assert.equal(b.finalRecipient, "nobody@example.test");
+  assert.deepEqual(b.recipients, ["nobody@example.test"]);
 });
 
 test("parseBounce reads a temporary DSN with rfc822-headers", async () => {
@@ -88,9 +89,48 @@ test("parseBounce falls back to text for a MAILER-DAEMON without a report", asyn
   assert.ok(b);
   assert.equal(b.permanent, true);
   assert.ok(b.originalMessageIds.includes("<orig3@example.com>"));
+  assert.ok(b.recipients.includes("nobody@example.test"));
 });
 
 test("parseBounce returns null when no status is found", async () => {
   assert.equal(await parseBounce(fx("reply-plain.eml")), null);
   assert.equal(await parseBounce(Buffer.alloc(0)), null);
+});
+
+const report = (dsn: string, orig: string) =>
+  Buffer.from(
+    `From: MAILER-DAEMON@example.org\nSubject: x\nMIME-Version: 1.0\nContent-Type: multipart/report; report-type=delivery-status; boundary="B"\n\n--B\nContent-Type: text/plain\n\nStatus: 4.4.4 fake text\n\n--B\nContent-Type: message/delivery-status\n\n${dsn}\n\n--B\nContent-Type: message/rfc822\n\n${orig}\n\nbody\n--B--\n`,
+  );
+
+test("parseBounce ignores References of the embedded original", async () => {
+  const b = await parseBounce(report("Final-Recipient: rfc822; a@example.test\nStatus: 5.1.1", "References: <x@example.com>\nFrom: s@example.com"));
+  assert.ok(b);
+  assert.deepEqual(b.originalMessageIds, []);
+});
+
+test("parseBounce on a report ignores Status in the human text", async () => {
+  const b = await parseBounce(report("Final-Recipient: rfc822; a@example.test\nStatus: 5.1.1", "Message-ID: <o@example.com>"));
+  assert.equal(b?.permanent, true);
+  assert.equal(await parseBounce(report("Final-Recipient: rfc822; a@example.test", "Message-ID: <o@example.com>")), null);
+});
+
+test("parseBounce returns null for a normal sender with a Status line", async () => {
+  const m = Buffer.from("From: Ana <ana@example.org>\nSubject: hi\nContent-Type: text/plain\n\nStatus: 5.1.1\nContact bob@example.test <o@example.com>\n");
+  assert.equal(await parseBounce(m), null);
+});
+
+test("parseBounce returns null for a 2.x.x delivered notice", async () => {
+  assert.equal(await parseBounce(report("Final-Recipient: rfc822; a@example.test\nStatus: 2.0.0", "Message-ID: <o@example.com>")), null);
+});
+
+test("parseBounce collects every recipient of a multi-block DSN", async () => {
+  const b = await parseBounce(
+    report(
+      "Final-Recipient: rfc822; A@example.test\nOriginal-Recipient: rfc822;a@example.test\nStatus: 5.1.1\n\nFinal-Recipient: rfc822; b@example.test\nStatus: 5.1.1",
+      "Message-ID: <o@example.com>",
+    ),
+  );
+  assert.ok(b);
+  assert.deepEqual(b.recipients, ["a@example.test", "b@example.test"]);
+  assert.equal(b.finalRecipient, "a@example.test");
 });

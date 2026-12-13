@@ -17,6 +17,7 @@ export type BounceInfo = {
   permanent: boolean;
   originalMessageIds: string[];
   finalRecipient: string | null;
+  recipients: string[];
 };
 
 /** RFC 5322 header block into a map of lowercased names; folded lines are unfolded, repeats joined. */
@@ -66,46 +67,69 @@ export async function parseReply(source: Buffer): Promise<{ subject: string; tex
   }
 }
 
-const STATUS_LINE = /^\s*Status:\s*([245])\.\d{1,3}\.\d{1,3}/im;
-const FINAL_RECIPIENT = /^\s*Final-Recipient:\s*[^;\n]*;\s*<?([^\s<>]+)>?/im;
+const STATUS_LINE = /^\s*Status:\s*([0-9])\.\d{1,3}\.\d{1,3}/im;
+const RECIPIENT_LINE = /^\s*(?:Final|Original)-Recipient:\s*(?:[^;\n]*;)?\s*<?([^\s<>;]+)>?/gim;
+const EMAIL = /[a-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z]{2,}/gi;
+
+/** The body of the message/delivery-status part of a multipart/report, read from the raw source. */
+function deliveryStatusPart(source: Buffer, contentType: string): string | null {
+  const boundary = contentType.match(/boundary\s*=\s*(?:"([^"]+)"|([^\s;]+))/i);
+  const b = boundary?.[1] ?? boundary?.[2];
+  if (!b) return null;
+  const text = source.toString("utf8").replace(/\r\n?/g, "\n");
+  for (const part of text.split(`--${b}`)) {
+    const sep = part.indexOf("\n\n");
+    if (sep < 0) continue;
+    const headers = parseHeaderBlock(part.slice(0, sep).replace(/^\n/, ""));
+    if ((headers.get("content-type") ?? "").toLowerCase().startsWith("message/delivery-status")) {
+      return part.slice(sep + 2);
+    }
+  }
+  return null;
+}
+
+function recipientsOf(block: string): string[] {
+  return [...new Set([...block.matchAll(RECIPIENT_LINE)].map((m) => m[1].toLowerCase()))];
+}
 
 export async function parseBounce(source: Buffer): Promise<BounceInfo | null> {
   if (source.length === 0) return null;
   try {
     const parsed = await simpleParser(source);
     const text = parsed.text ?? "";
-    const fromAddr = parsed.from?.value?.[0]?.address?.toLowerCase() ?? "";
-    const local = fromAddr.split("@")[0];
+    const rawType = parseHeaderBlock(source.subarray(0, 8192)).get("content-type") ?? "";
+    const isReport = /multipart\/report/i.test(rawType) && /report-type\s*=\s*"?delivery-status/i.test(rawType);
+    const local = (parsed.from?.value?.[0]?.address?.toLowerCase() ?? "").split("@")[0];
     const isDaemon = local === "mailer-daemon" || local === "postmaster";
 
-    const originalIds: string[] = [];
-    for (const att of parsed.attachments ?? []) {
-      const type = att.contentType.toLowerCase();
-      if (type !== "message/rfc822" && type !== "text/rfc822-headers") continue;
-      const headers = parseHeaderBlock(att.content);
-      originalIds.push(
-        ...parseMessageIdList([
-          headers.get("message-id") ?? "",
-          headers.get("in-reply-to") ?? "",
-          headers.get("references") ?? "",
-        ]),
-      );
-    }
+    let statusClass: string | null = null;
+    let recipients: string[] = [];
+    let ids: string[] = [];
 
-    let permanent: boolean | null = null;
-    const status = text.match(STATUS_LINE);
-    if (status) {
-      permanent = status[1] === "5";
+    if (isReport) {
+      const dsn = deliveryStatusPart(source, rawType);
+      if (!dsn) return null;
+      statusClass = dsn.match(STATUS_LINE)?.[1] ?? null;
+      recipients = recipientsOf(dsn);
+      for (const att of parsed.attachments ?? []) {
+        const type = att.contentType.toLowerCase();
+        if (type !== "message/rfc822" && type !== "text/rfc822-headers") continue;
+        ids.push(...parseMessageIdList(parseHeaderBlock(att.content).get("message-id") ?? ""));
+      }
     } else if (isDaemon) {
-      permanent = /\b5\.\d{1,3}\.\d{1,3}\b/.test(text) ? true : null;
+      statusClass = /\b5\.\d{1,3}\.\d{1,3}\b/.test(text) ? "5" : null;
+      recipients = [...new Set((text.match(EMAIL) ?? []).map((a) => a.toLowerCase()))];
+      ids = parseMessageIdList(text.match(/<[^<>\s]+@[^<>\s]+>/g) ?? []);
+    } else {
+      return null;
     }
-    if (permanent === null) return null;
 
-    const ids = originalIds.length > 0 ? originalIds : isDaemon || status ? parseMessageIdList(text.match(/<[^<>\s]+@[^<>\s]+>/g) ?? []) : [];
+    if (statusClass !== "4" && statusClass !== "5") return null;
     return {
-      permanent,
+      permanent: statusClass === "5",
       originalMessageIds: [...new Set(ids)],
-      finalRecipient: text.match(FINAL_RECIPIENT)?.[1]?.toLowerCase() ?? null,
+      finalRecipient: recipients[0] ?? null,
+      recipients,
     };
   } catch {
     return null;

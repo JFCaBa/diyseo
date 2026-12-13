@@ -1,0 +1,33 @@
+From: Mail Delivery System <MAILER-DAEMON@example.org>
+To: sales@example.com
+Subject: Undelivered Mail Returned to Sender
+Message-ID: <dsn1@example.org>
+MIME-Version: 1.0
+Content-Type: multipart/report; report-type=delivery-status; boundary="BND"
+
+--BND
+Content-Type: text/plain; charset=utf-8
+
+This is the mail system. Delivery to the following recipient failed.
+
+--BND
+Content-Type: message/delivery-status
+
+Reporting-MTA: dns; mx.example.org
+
+Final-Recipient: rfc822; nobody@example.test
+Action: failed
+Status: 5.1.1
+Diagnostic-Code: smtp; 550 5.1.1 User unknown
+
+--BND
+Content-Type: message/rfc822
+
+Message-ID: <orig@example.com>
+From: sales@example.com
+To: nobody@example.test
+Subject: Quick question
+References: <ref1@example.com>
+
+Hello there
+--BND--

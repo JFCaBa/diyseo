@@ -1,0 +1,9 @@
+From: Ana Lopez <ana@example.org>
+To: sales@example.com
+Subject: Re: Quick question
+Message-ID: <reply2@example.org>
+In-Reply-To: <orig@example.com>
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+
+<html><body><p>Please <b>remove</b> me from your list.</p><p>Regards</p></body></html>

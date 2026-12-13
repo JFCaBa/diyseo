@@ -1,0 +1,8 @@
+From: MAILER-DAEMON@example.org
+To: sales@example.com
+Subject: Delivery failure
+Message-ID: <dsn3@example.org>
+Content-Type: text/plain; charset=utf-8
+
+Your message <orig3@example.com> could not be delivered.
+Remote server said: 550 5.7.1 rejected

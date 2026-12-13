@@ -269,7 +269,7 @@ function prospectLanguageName(code: string | null | undefined) {
 }
 
 export function buildProspectAssessmentSystemPrompt(context: ProspectAssessmentContext) {
-  const { profile, brand } = context;
+  const { profile, brand, angle } = context;
   const language = prospectLanguageName(profile.language);
   const siteName = valueOrFallback(brand.siteName, "the site");
   const links = profile.links.length > 0 ? profile.links.join("\n") : "(none)";
@@ -287,6 +287,15 @@ export function buildProspectAssessmentSystemPrompt(context: ProspectAssessmentC
     links,
     "------------------------",
     "",
+    ...(angle
+      ? [
+          "--- ANGLE FOR THIS EMAIL ---",
+          "Name: " + angle.name,
+          "Guidance: " + angle.guidance,
+          "----------------------------",
+          ""
+        ]
+      : []),
     "--- SITE ---",
     "Site Name: " + siteName,
     "Site Domain: " + valueOrFallback(brand.siteDomain),
@@ -313,6 +322,10 @@ export function buildProspectAssessmentSystemPrompt(context: ProspectAssessmentC
     "",
     "Draft rules for subject and body:",
     "- body: at most 120 words, plain text, one concrete reference to the recipient's own site taken from its pages, one call to action.",
+    '- Open with the greeting a real person would write in that language, followed by the punctuation that language uses (in Spanish "Hola," never "Hola:"). Add a name only if the pages give the contact\'s name.',
+    '- Write in the first person plural on behalf of the business ("we are writing from…"; in Spanish "os escribimos desde…"), never "I am from…".',
+    "- End with one easy call to action: reply to this email, a short call, or trying it, using only what the profile says.",
+    ...(angle ? ["- Lead with the angle above; do not mix in other angles."] : []),
     "- Use only facts from the profile, the Brand DNA and the candidate's pages. Links only from the allowed links above. Do not add a signature or an unsubscribe line: the product appends them.",
     "- subject: honest and specific, never starting with \"Re:\", \"Fwd:\" or \"Fw:\", no fake urgency.",
     "",
@@ -349,7 +362,8 @@ export function buildProspectQueriesSystemPrompt(context: ProspectQueriesContext
     "fitSignals: 2 to 5 short lines, one per line, saying what a business's own website shows when it is a good candidate.",
     "exclusionSignals: 2 to 5 short lines, one per line, saying what rules a business out (for example competitors, directories, very large chains).",
     "messageGuidance: 2 to 4 short lines on the tone of the first email, following the brand voice; say what to avoid, including the topics to avoid. Never mention prices, discounts or promises that the offer does not state.",
-    'Reply with a single JSON object only: {"queries": ["..."], "fitSignals": "...", "exclusionSignals": "...", "messageGuidance": "..."}'
+    "angles: 2 or 3 distinct angles for the first email, each a different reason the target would care about the offer. Each has a short name (at most 60 characters) and guidance (1 to 3 sentences, at most 600 characters) on what that email should lead with. Write them in the language above.",
+    'Reply with a single JSON object only: {"queries": ["..."], "fitSignals": "...", "exclusionSignals": "...", "messageGuidance": "...", "angles": [{"name": "...", "guidance": "..."}]}'
   ].join("\n");
 }
 

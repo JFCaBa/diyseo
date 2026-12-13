@@ -65,7 +65,7 @@ export interface AIGenerationService {
   generateBrandDNA(context: BrandDNAGenerationContext): Promise<GeneratedBrandDNAInput>;
   generateSocialPosts(context: SocialPostsGenerationContext): Promise<GeneratedSocialPosts>;
   assessProspect(context: ProspectAssessmentContext): Promise<ProspectAssessment>;
-  suggestProspectQueries(context: ProspectQueriesContext): Promise<{ queries: string[]; fitSignals: string; exclusionSignals: string; messageGuidance: string }>;
+  suggestProspectQueries(context: ProspectQueriesContext): Promise<{ queries: string[]; fitSignals: string; exclusionSignals: string; messageGuidance: string; angles: Array<{ name: string; guidance: string }> }>;
 }
 
 export interface AIImageGenerationService {
@@ -91,6 +91,8 @@ export type ProspectAssessmentContext = {
   };
   brand: ArticleGenerationContext["brandProfile"] & { siteName: string; siteDomain: string };
   candidate: { url: string; pagesText: string; email: string; emailKind: string };
+  /** The angle this email must lead with, when the site has angles. */
+  angle?: { name: string; guidance: string };
 };
 
 export type ProspectQueriesContext = {

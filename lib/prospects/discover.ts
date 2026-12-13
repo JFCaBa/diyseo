@@ -131,7 +131,8 @@ export async function loadCandidateContext(siteId: string, db: PrismaClient): Pr
 /** What the AI sees about a candidate: the site's prospecting profile and Brand DNA, and the candidate's pages as text. */
 export function buildAssessmentContext(
   ctx: Pick<CandidateContext, "profile" | "brand">,
-  candidate: { url: string; pages: Array<{ url: string; html: string }>; email: string; emailKind: string }
+  candidate: { url: string; pages: Array<{ url: string; html: string }>; email: string; emailKind: string },
+  angle?: { name: string; guidance: string } | null
 ): ProspectAssessmentContext {
   const { profile } = ctx;
   return {
@@ -150,7 +151,8 @@ export function buildAssessmentContext(
       pagesText: candidate.pages.map((page) => `${page.url}\n${pageText(page.html)}`).join("\n\n"),
       email: candidate.email,
       emailKind: candidate.emailKind
-    }
+    },
+    ...(angle ? { angle: { name: angle.name, guidance: angle.guidance } } : {})
   };
 }
 

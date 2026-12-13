@@ -136,3 +136,34 @@ test("the profile suggestion prompt uses the Brand DNA tone, topics to avoid and
   assert.match(prompt, /"exclusionSignals"/);
   assert.match(prompt, /"messageGuidance"/);
 });
+
+test("the draft rules ask for a natural greeting, the plural voice and one call to action", async () => {
+  const { buildProspectAssessmentSystemPrompt } = await import("@/lib/ai/prompts");
+  const prompt = buildProspectAssessmentSystemPrompt(context);
+  assert.ok(prompt.includes('- Open with the greeting a real person would write in that language, followed by the punctuation that language uses (in Spanish "Hola," never "Hola:"). Add a name only if the pages give the contact\'s name.'));
+  assert.ok(prompt.includes('- Write in the first person plural on behalf of the business ("we are writing from…"; in Spanish "os escribimos desde…"), never "I am from…".'));
+  assert.ok(prompt.includes("- End with one easy call to action: reply to this email, a short call, or trying it, using only what the profile says."));
+  assert.match(prompt, /at most 120 words/);
+});
+
+test("the angle block appears only when an angle is given", async () => {
+  const { buildProspectAssessmentSystemPrompt } = await import("@/lib/ai/prompts");
+  const withAngle = buildProspectAssessmentSystemPrompt({ ...context, angle: { name: "Academy", guidance: "Talk about student tracking" } });
+  assert.match(withAngle, /--- ANGLE FOR THIS EMAIL ---/);
+  assert.match(withAngle, /Name: Academy/);
+  assert.match(withAngle, /Guidance: Talk about student tracking/);
+  assert.match(withAngle, /Lead with the angle above/);
+  const without = buildProspectAssessmentSystemPrompt(context);
+  assert.doesNotMatch(without, /ANGLE FOR THIS EMAIL/);
+  assert.doesNotMatch(without, /Lead with the angle above/);
+});
+
+test("the profile suggestion returns up to three angles; a reply without them gives []", async () => {
+  const { buildProspectQueriesSystemPrompt } = await import("@/lib/ai/prompts");
+  const profile = { offer: "x", target: "y", locations: [], language: "es" };
+  const bare = await requestProspectQueries(async () => ({ queries: ["a b c"] }), { profile });
+  assert.deepEqual(bare.angles, []);
+  const full = await requestProspectQueries(async () => ({ queries: ["a b c"], angles: [{ name: " Academias ", guidance: "Seguimiento" }] }), { profile });
+  assert.deepEqual(full.angles, [{ name: "Academias", guidance: "Seguimiento" }]);
+  assert.match(buildProspectQueriesSystemPrompt({ profile }), /"angles"/);
+});

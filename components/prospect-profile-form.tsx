@@ -87,7 +87,12 @@ export function ProspectProfileForm({ siteId, initial, acknowledgedAt }: Props) 
         exclusionSignals: keep(v.exclusionSignals, suggestion.exclusionSignals),
         messageGuidance: keep(v.messageGuidance, suggestion.messageGuidance),
         links: keep(v.links, suggestion.links.join("\n")),
-        signature: keep(v.signature, suggestion.signature)
+        signature: keep(v.signature, suggestion.signature),
+        // Angles are only suggested while the form has none, so the user's own are never replaced.
+        angles:
+          v.angles.length === 0
+            ? suggestion.angles.slice(0, MAX_ANGLES).map((angle) => ({ clientKey: `new-${nextKey.current++}`, name: angle.name, guidance: angle.guidance }))
+            : v.angles
       }));
       setMessage({ ok: true, text: t("prospects.profile.filled") });
     });

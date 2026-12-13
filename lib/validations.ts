@@ -493,7 +493,12 @@ export const ProspectQueriesSchema = z.object({
   // Profile suggestions beyond the queries: optional, so a model that leaves one out still gives the queries.
   fitSignals: z.string().trim().max(1000).catch("").default(""),
   exclusionSignals: z.string().trim().max(1000).catch("").default(""),
-  messageGuidance: z.string().trim().max(1000).catch("").default("")
+  messageGuidance: z.string().trim().max(1000).catch("").default(""),
+  angles: z
+    .array(z.object({ name: z.string().trim().min(1).max(60), guidance: z.string().trim().min(1).max(600) }))
+    .max(3)
+    .catch([])
+    .default([])
 });
 export type ProspectProfileSuggestionAI = z.infer<typeof ProspectQueriesSchema>;
 

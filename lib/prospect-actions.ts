@@ -49,6 +49,7 @@ export type ProspectSuggestion = {
   fitSignals: string;
   exclusionSignals: string;
   messageGuidance: string;
+  angles: Array<{ name: string; guidance: string }>;
   links: string[];
   signature: string;
 };

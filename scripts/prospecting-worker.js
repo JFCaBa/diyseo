@@ -1,10 +1,6 @@
-const DEFAULT_INTERVAL_MINUTES = 60;
 const DEFAULT_PORT = "3000";
-const CRON_ROUTE = "/api/internal/cron/prospecting";
 // One site per request; a tick stops after this many even if more sites are due.
 const MAX_CALLS_PER_TICK = 50;
-// RUN_DEADLINE_MS (lib/prospects/rules.ts, 4 min) + 1 min for the candidate in progress when it passes.
-const REQUEST_TIMEOUT_MS = 5 * 60 * 1000;
 
 function parsePositiveInteger(value, fallback) {
   const parsed = Number.parseInt(value ?? "", 10);
@@ -66,69 +62,94 @@ async function runTick(runOnce, { maxCalls = MAX_CALLS_PER_TICK, maxConsecutiveF
   }
 }
 
-function main() {
-  const baseUrl = resolveBaseUrl();
-  const cronSecret = process.env.CRON_SECRET?.trim();
-  const intervalMinutes = parsePositiveInteger(process.env.PROSPECTING_INTERVAL_MINUTES, DEFAULT_INTERVAL_MINUTES);
-  const intervalMs = intervalMinutes * 60 * 1000;
+/**
+ * The worker's loops, each with its own route, interval and request timeout:
+ * - prospecting: RUN_DEADLINE_MS (lib/prospects/rules.ts, 4 min) + 1 min for the candidate in progress when it passes;
+ * - prospect-replies: reading one mailbox, REPLIES_RUN_DEADLINE_MS (lib/prospects/reply-rules.ts, 90 s) plus the
+ *   message in progress and the classification retries.
+ */
+function loops(env) {
+  return [
+    {
+      name: "prospecting",
+      route: "/api/internal/cron/prospecting",
+      intervalMinutes: parsePositiveInteger(env.PROSPECTING_INTERVAL_MINUTES, 60),
+      timeoutMs: 5 * 60 * 1000
+    },
+    {
+      name: "prospect-replies",
+      route: "/api/internal/cron/prospect-replies",
+      intervalMinutes: parsePositiveInteger(env.PROSPECT_REPLIES_INTERVAL_MINUTES, 15),
+      timeoutMs: 3 * 60 * 1000
+    }
+  ];
+}
 
-  if (!cronSecret) {
-    console.error("[prospecting-worker] CRON_SECRET is not configured. Worker cannot start.");
-    process.exit(1);
-  }
-
-  const endpoint = `${baseUrl}${CRON_ROUTE}`;
-  let running = false;
-
-  /** One POST: { more } when it succeeded, { failed, status } otherwise. */
-  async function runOnce() {
-    const response = await fetch(endpoint, {
+/** One POST to `endpoint`: resolves to { more } when it succeeded, { failed, status } otherwise. */
+function createRunOnce({ endpoint, cronSecret, timeoutMs, fetchImpl = fetch, log = console }) {
+  return async function runOnce() {
+    const response = await fetchImpl(endpoint, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${cronSecret}`
       },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+      signal: AbortSignal.timeout(timeoutMs)
     });
 
     const body = await response.text();
 
     if (!response.ok) {
-      console.error(
-        `[prospecting-worker] Request failed with ${response.status} ${response.statusText}: ${body.slice(0, 500)}`
-      );
+      log.error(`[prospecting-worker] Request to ${endpoint} failed with ${response.status} ${response.statusText}: ${body.slice(0, 500)}`);
       return { failed: true, status: response.status };
     }
 
-    console.log(`[prospecting-worker] Run succeeded: ${body.slice(0, 500)}`);
+    log.log(`[prospecting-worker] Run succeeded: ${body.slice(0, 500)}`);
 
     try {
       return { more: JSON.parse(body).more === true };
     } catch {
       return { failed: true };
     }
-  }
-
-  async function tick() {
-    if (running) {
-      console.warn("[prospecting-worker] Previous run still in progress. Skipping this interval.");
-      return;
-    }
-
-    running = true;
-    try {
-      await runTick(runOnce);
-    } finally {
-      running = false;
-    }
-  }
-
-  console.log(`[prospecting-worker] Starting. Endpoint=${endpoint} Interval=${intervalMinutes}m`);
-
-  tick();
-  setInterval(tick, intervalMs);
+  };
 }
 
-module.exports = { runTick };
+function main() {
+  const baseUrl = resolveBaseUrl();
+  const cronSecret = process.env.CRON_SECRET?.trim();
+
+  if (!cronSecret) {
+    console.error("[prospecting-worker] CRON_SECRET is not configured. Worker cannot start.");
+    process.exit(1);
+  }
+
+  for (const loop of loops(process.env)) {
+    const endpoint = `${baseUrl}${loop.route}`;
+    const runOnce = createRunOnce({ endpoint, cronSecret, timeoutMs: loop.timeoutMs });
+    // Each loop has its own flag: a long prospecting run never holds back reading replies, and the other way round.
+    let running = false;
+
+    async function tick() {
+      if (running) {
+        console.warn(`[prospecting-worker] Previous ${loop.name} run still in progress. Skipping this interval.`);
+        return;
+      }
+
+      running = true;
+      try {
+        await runTick(runOnce);
+      } finally {
+        running = false;
+      }
+    }
+
+    console.log(`[prospecting-worker] Starting ${loop.name}. Endpoint=${endpoint} Interval=${loop.intervalMinutes}m`);
+
+    tick();
+    setInterval(tick, loop.intervalMinutes * 60 * 1000);
+  }
+}
+
+module.exports = { runTick, loops, createRunOnce };
 
 if (require.main === module) {
   main();

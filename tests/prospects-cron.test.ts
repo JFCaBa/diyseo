@@ -49,3 +49,35 @@ test("a failed claim answers 500; no due site answers 200 with more false", asyn
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), { siteId: null, result: null, more: false });
 });
+
+test("the replies cron purges old snippets first, then claims, runs and reports more", async () => {
+  const { handleProspectRepliesCron } = await import("@/lib/prospects/cron");
+  const order: string[] = [];
+  const claim = { siteId: "site_r", workspaceId: "ws_r", leaseUntil: LEASE };
+  const result = { read: 2, replies: 1, bounces: 0, classified: 1, error: null };
+  const res = await handleProspectRepliesCron({
+    purgeOldReplySnippets: async () => (order.push("purge"), 0),
+    claimDueMailbox: async () => (order.push("claim"), claim),
+    runForMailbox: async (c) => (order.push(`run:${c.siteId}`), result),
+    hasDueMailbox: async () => (order.push("more"), false),
+    logError: () => {}
+  });
+  assert.equal(res.status, 200);
+  assert.deepEqual(order, ["purge", "claim", "run:site_r", "more"]);
+  assert.deepEqual(await res.json(), { siteId: "site_r", result, more: false });
+});
+
+test("the replies cron answers 500 with a fixed body when the run throws, logging only the error name", async () => {
+  const { handleProspectRepliesCron } = await import("@/lib/prospects/cron");
+  const logged: string[] = [];
+  const res = await handleProspectRepliesCron({
+    purgeOldReplySnippets: async () => 0,
+    claimDueMailbox: async () => ({ siteId: "site_r", workspaceId: "ws_r", leaseUntil: LEASE }),
+    runForMailbox: async () => Promise.reject(new Error("from ana@example.org: secret text")),
+    hasDueMailbox: async () => true,
+    logError: (m) => void logged.push(m)
+  });
+  assert.equal(res.status, 500);
+  assert.deepEqual(await res.json(), { error: "Prospect replies cron failed." });
+  assert.deepEqual(logged, ["[prospect-replies] Run failed for site site_r: Error"]);
+});

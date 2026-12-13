@@ -20,6 +20,7 @@ const blogGroup: KeyedGroup = {
     { labelKey: "nav.calendar", href: "/calendar" },
     { labelKey: "nav.articles", href: "/articles" },
     { labelKey: "nav.keywords", href: "/keywords" },
+    { labelKey: "nav.prospects", href: "/prospects" },
     { labelKey: "nav.analytics", href: "/analytics" },
     { labelKey: "nav.api", href: "/api" },
     { labelKey: "nav.settings", href: "/settings" }
@@ -35,7 +36,7 @@ const accountGroup: KeyedGroup = {
 };
 
 /** Items with sub-pages (e.g. Articles) stay active below them; group roots ("", "/ads") only on themselves. */
-const NESTED = new Set(["/brand-dna", "/calendar", "/articles", "/keywords", "/analytics", "/api"]);
+const NESTED = new Set(["/brand-dna", "/calendar", "/articles", "/keywords", "/prospects", "/analytics", "/api"]);
 
 /** Absolute: not prefixed with the site id. */
 const ADMIN_HREF = "/admin";

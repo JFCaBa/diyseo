@@ -1030,7 +1030,7 @@ export const fr: Messages = {
     prospectsNotIncluded: "La prospection est incluse dans les offres Pro et Agency. Passez à une offre supérieure sur /billing."
   },
   prospects: {
-    title: "Prospects",
+    title: "Boîte de prospection",
     description: "Des entreprises qui pourraient avoir besoin de ce que vous proposez, trouvées à partir de votre profil. Relisez chaque brouillon, modifiez-le et envoyez-le vous-même.",
     usage: "Ce mois-ci : {used} / {limit}",
     unlimited: "Illimité",

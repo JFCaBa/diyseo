@@ -1030,10 +1030,10 @@ export const es: Messages = {
     sitesLimitOne: "Tu plan {plan} incluye {limit} sitio. Mejora tu plan en /billing para añadir más.",
     sitesLimitOther: "Tu plan {plan} incluye {limit} sitios. Mejora tu plan en /billing para añadir más.",
     prospectsExhausted: "Has usado los {limit} clientes potenciales incluidos este mes en tu plan {plan}. Mejora tu plan en /billing o espera al mes que viene.",
-    prospectsNotIncluded: "La prospección está incluida en los planes Pro y Agency. Mejora tu plan en /billing."
+    prospectsNotIncluded: "La captación está incluida en los planes Pro y Agency. Mejora tu plan en /billing."
   },
   prospects: {
-    title: "Clientes potenciales",
+    title: "Bandeja de captación",
     description: "Negocios que podrían necesitar lo que ofreces, encontrados a partir de tu perfil. Revisa cada borrador, edítalo y envíalo tú.",
     usage: "Este mes: {used} / {limit}",
     unlimited: "Ilimitado",
@@ -1042,15 +1042,15 @@ export const es: Messages = {
     showingLatest: "Mostrando los {shown} más recientes de {total}.",
     noEmailDescription: "Negocios que encajan pero no publican ninguna dirección de contacto válida. Contacta con ellos de otra forma si quieres.",
     upgrade: {
-      title: "La prospección no está incluida en tu plan",
-      body: "La prospección encuentra negocios que podrían necesitar lo que ofreces y escribe un primer correo para cada uno. Está incluida en los planes Pro y Agency.",
+      title: "La captación no está incluida en tu plan",
+      body: "La captación encuentra negocios que podrían necesitar lo que ofreces y escribe un primer correo para cada uno. Está incluida en los planes Pro y Agency.",
       cta: "Ver planes"
     },
     setup: {
-      title: "La prospección aún no está configurada para este sitio",
+      title: "La captación aún no está configurada para este sitio",
       ownerBody: "Describe lo que ofreces y a quién quieres llegar, y acepta el aviso legal. Después llegarán candidatos nuevos cada día.",
-      memberBody: "El propietario del espacio de trabajo aún no ha configurado la prospección para este sitio.",
-      cta: "Configurar la prospección"
+      memberBody: "El propietario del espacio de trabajo aún no ha configurado la captación para este sitio.",
+      cta: "Configurar la captación"
     },
     noMail: {
       manual: "Aún no hay un servidor de correo verificado: puedes enviar cada correo desde tu propia aplicación de correo y luego marcarlo como enviado. Conecta un servidor de correo para enviar desde aquí.",
@@ -1143,7 +1143,7 @@ export const es: Messages = {
     },
     report: {
       title: "Informe semanal",
-      description: "Lo que ha hecho la prospección por este sitio en los últimos 7 días.",
+      description: "Lo que ha hecho la captación por este sitio en los últimos 7 días.",
       period: "Del {from} al {to}",
       found: "Encontrados",
       drafted: "Con borrador",
@@ -1155,12 +1155,12 @@ export const es: Messages = {
       noSignals: "No hay respuestas en los últimos 7 días."
     },
     settings: {
-      title: "Ajustes de prospección",
+      title: "Ajustes de captación",
       description: "Lo que ofreces, a quién buscar y el buzón desde el que salen los correos.",
       ownerOnly: "Solo el propietario del espacio de trabajo puede cambiar estos ajustes."
     },
     profile: {
-      title: "Tu perfil de prospección",
+      title: "Tu perfil de captación",
       description: "La búsqueda y los borradores siguen lo que escribas aquí. En un correo solo entran datos de este perfil, de tu Brand DNA y de las páginas de cada negocio.",
       fillFromBrandDna: "Rellenar desde el Brand DNA",
       working: "Trabajando...",
@@ -1450,11 +1450,11 @@ export const es: Messages = {
     prospectExcludedDomainsLimit: "Añade hasta 100 dominios excluidos, uno por línea.",
     suppressionEntryInvalid: "Escribe un email o un dominio.",
     suppressionImportTooLong: "Pega como máximo 1000 líneas.",
-    prospectOwnerOnly: "Solo el propietario del espacio de trabajo puede gestionar la prospección.",
+    prospectOwnerOnly: "Solo el propietario del espacio de trabajo puede gestionar la captación.",
     mailNotConfigured: "El envío de correo no está configurado en este servidor (SOCIAL_TOKEN_KEY).",
-    prospectPlanRequired: "La prospección no está incluida en tu plan actual. Mejora tu plan en /billing.",
-    prospectAckRequired: "Marca la confirmación para activar la prospección.",
-    prospectProfileRequired: "Primero configura la prospección de este sitio y acepta la confirmación.",
+    prospectPlanRequired: "La captación no está incluida en tu plan actual. Mejora tu plan en /billing.",
+    prospectAckRequired: "Marca la confirmación para activar la captación.",
+    prospectProfileRequired: "Primero configura la captación de este sitio y acepta la confirmación.",
     prospectSuggestNeedsInput: "Primero describe tu oferta y a quién quieres llegar, o completa el Brand DNA.",
     prospectTooManySuggestions: "Demasiadas sugerencias, inténtalo de nuevo dentro de una hora.",
     prospectSuggestFailed: "La IA no ha podido sugerir búsquedas, inténtalo de nuevo.",

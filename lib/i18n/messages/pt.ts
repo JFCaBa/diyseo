@@ -1034,7 +1034,7 @@ export const pt: Messages = {
     prospectsNotIncluded: "A prospeção está incluída nos planos Pro e Agency. Faz upgrade do plano em /billing."
   },
   prospects: {
-    title: "Clientes potenciais",
+    title: "Caixa de prospeção",
     description: "Negócios que podem precisar do que ofereces, encontrados a partir do teu perfil. Revê cada rascunho, edita-o e envia-o tu.",
     usage: "Este mês: {used} / {limit}",
     unlimited: "Ilimitado",

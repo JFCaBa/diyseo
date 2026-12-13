@@ -1033,7 +1033,7 @@ export const en = {
     prospectsNotIncluded: "Prospecting is included in the Pro and Agency plans. Upgrade at /billing."
   },
   prospects: {
-    title: "Prospects",
+    title: "Outreach inbox",
     description: "Businesses that could use what you offer, found from your profile. Review each draft, edit it and send it yourself.",
     usage: "This month: {used} / {limit}",
     unlimited: "Unlimited",
@@ -1042,15 +1042,15 @@ export const en = {
     showingLatest: "Showing the latest {shown} of {total}.",
     noEmailDescription: "Businesses that fit but publish no usable contact address. Contact them some other way if you like.",
     upgrade: {
-      title: "Prospecting is not included in your plan",
-      body: "Prospecting finds businesses that could use what you offer and writes a first email for each one. It is included in the Pro and Agency plans.",
+      title: "Outreach is not included in your plan",
+      body: "Outreach finds businesses that could use what you offer and writes a first email for each one. It is included in the Pro and Agency plans.",
       cta: "See plans"
     },
     setup: {
-      title: "Prospecting is not set up for this site yet",
+      title: "Outreach is not set up for this site yet",
       ownerBody: "Describe what you offer and who you want to reach, and accept the legal notice. Then new candidates arrive every day.",
-      memberBody: "The workspace owner has not set up prospecting for this site yet.",
-      cta: "Set up prospecting"
+      memberBody: "The workspace owner has not set up outreach for this site yet.",
+      cta: "Set up outreach"
     },
     noMail: {
       manual: "No verified mail server yet: you can send each email from your own email app, then mark it as sent. Connect a mail server to send from here.",
@@ -1143,7 +1143,7 @@ export const en = {
     },
     report: {
       title: "Weekly report",
-      description: "What prospecting did for this site in the last 7 days.",
+      description: "What outreach did for this site in the last 7 days.",
       period: "From {from} to {to}",
       found: "Found",
       drafted: "Drafted",
@@ -1155,12 +1155,12 @@ export const en = {
       noSignals: "No replies in the last 7 days."
     },
     settings: {
-      title: "Prospecting settings",
+      title: "Outreach settings",
       description: "What you offer, who to look for, and the mailbox the emails come from.",
       ownerOnly: "Only the workspace owner can change these settings."
     },
     profile: {
-      title: "Your prospecting profile",
+      title: "Your outreach profile",
       description: "The search and the drafts follow what you write here. Only facts from this profile, your Brand DNA and each business's own pages go into an email.",
       fillFromBrandDna: "Fill from Brand DNA",
       working: "Working...",

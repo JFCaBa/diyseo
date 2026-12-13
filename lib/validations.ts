@@ -7,7 +7,7 @@ import { SOCIAL_LIMITS, countHashtags } from "@/lib/social/limits";
 import { PLACEHOLDER_DOMAIN_MESSAGE, isPlaceholderDomain } from "@/lib/site-domain";
 import { isVerifiableHost } from "@/lib/install-methods/site-host";
 import { registrableDomain } from "@/lib/prospects/domain";
-import { MAX_DAILY_LIMIT } from "@/lib/prospects/rules";
+import { DRAFT_MAX_CHARS, DRAFT_MAX_WORDS, MAX_DAILY_LIMIT } from "@/lib/prospects/rules";
 
 function normalizeGeneratedText(value: string) {
   return value.trim().replace(/\s+/g, " ");
@@ -508,8 +508,8 @@ export const ProspectAssessmentSchema = z.object({
   body: z
     .string()
     .min(20)
-    .max(1200)
-    .refine((b) => b.trim().split(/\s+/).filter(Boolean).length <= 120, "body must be at most 120 words")
+    .max(DRAFT_MAX_CHARS)
+    .refine((b) => b.trim().split(/\s+/).filter(Boolean).length <= DRAFT_MAX_WORDS, `body must be at most ${DRAFT_MAX_WORDS} words`)
 });
 export type ProspectAssessment = z.infer<typeof ProspectAssessmentSchema>;
 
@@ -720,9 +720,9 @@ export const ProspectDraftSchema = z.object({
   body: z
     .string()
     .trim()
-    .min(1, "Write a message of up to 1200 characters.")
-    .max(1200, "Write a message of up to 1200 characters.")
-    .refine((body) => body.split(/\s+/).filter(Boolean).length <= 120, "The message can have at most 120 words.")
+    .min(1, "Write a message of up to 1600 characters.")
+    .max(DRAFT_MAX_CHARS, "Write a message of up to 1600 characters.")
+    .refine((body) => body.split(/\s+/).filter(Boolean).length <= DRAFT_MAX_WORDS, "The message can have at most 170 words.")
 });
 
 export const MarkProspectRepliedSchema = z.object({

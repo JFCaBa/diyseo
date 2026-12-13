@@ -274,6 +274,10 @@ export function buildProspectAssessmentSystemPrompt(context: ProspectAssessmentC
   const language = prospectLanguageName(profile.language);
   const siteName = valueOrFallback(brand.siteName, "the site");
   const links = profile.links.length > 0 ? profile.links.join("\n") : "(none)";
+  // Problem-first drafts only when the profile lists pain points; the objection is ignored without them.
+  const painPoints = profile.painPoints.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const problemFirst = painPoints.length > 0;
+  const objection = problemFirst ? profile.objection.trim() : "";
   return [
     "You are a careful B2B outreach assistant. You decide whether a candidate business is a good customer for " + siteName + " and, if so, draft one short personalised cold email.",
     `Write reason, sizeEvidence, freeEmailEvidence, subject and body in this exact language: ${language}.`,
@@ -288,6 +292,15 @@ export function buildProspectAssessmentSystemPrompt(context: ProspectAssessmentC
     links,
     "------------------------",
     "",
+    ...(problemFirst
+      ? [
+          "--- PAIN POINTS ---",
+          ...painPoints.map((line) => "- " + line),
+          "-------------------",
+          ...(objection ? ["Objection to answer: " + objection] : []),
+          ""
+        ]
+      : []),
     ...(angle
       ? [
           "--- ANGLE FOR THIS EMAIL ---",
@@ -322,11 +335,19 @@ export function buildProspectAssessmentSystemPrompt(context: ProspectAssessmentC
     "- freeEmailIsBusiness: true only when the candidate email is on a free provider AND its local part clearly matches the business name; give the evidence in freeEmailEvidence. Otherwise false.",
     "",
     "Draft rules for subject and body:",
-    "- body: at most 120 words, plain text, one concrete reference to the recipient's own site taken from its pages, one call to action.",
+    "- body: at most 170 words, plain text, one concrete reference to the recipient's own site taken from its pages, one call to action.",
     '- Open with the greeting a real person would write in that language, followed by the punctuation that language uses (in Spanish "Hola," never "Hola:"). Add a name only if the pages give the contact\'s name.',
     '- Write in the first person plural on behalf of the business ("we are writing from…"; in Spanish "os escribimos desde…"), never "I am from…".',
     "- End with one easy call to action: reply to this email, a short call, or trying it, using only what the profile says.",
     ...(angle ? ["- Lead with the angle above; do not mix in other angles."] : []),
+    ...(problemFirst
+      ? [
+          "- After the greeting, write the body in this order: (1) a one-sentence hook about one of the pain points, tied to something concrete on the recipient's own site; (2) 2 to 4 of the pain points as a plain-text list, one per line starting with \"- \"; (3) the solution in one short paragraph, using only facts from the profile and the Brand DNA; " +
+            (objection ? "(4) the objection answered in one or two sentences; (5) one call to action." : "(4) one call to action."),
+          '- Present the pain points as patterns seen in similar businesses ("what we see in businesses like yours"), never as facts about this recipient: do not claim the recipient has any of these problems.',
+          ...(angle ? ["- The hook follows the angle above: open with the pain point that fits it best."] : [])
+        ]
+      : []),
     "- Use only facts from the profile, the Brand DNA and the candidate's pages. Links only from the allowed links above. Do not add a signature or an unsubscribe line: the product appends them.",
     "- subject: honest and specific, never starting with \"Re:\", \"Fwd:\" or \"Fw:\", no fake urgency.",
     "",

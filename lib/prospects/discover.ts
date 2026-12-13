@@ -144,7 +144,9 @@ export function buildAssessmentContext(
       exclusionSignals: profile.exclusionSignals,
       messageGuidance: profile.messageGuidance,
       links: profile.links,
-      language: profile.language
+      language: profile.language,
+      painPoints: profile.painPoints,
+      objection: profile.objection
     },
     brand: ctx.brand,
     candidate: {

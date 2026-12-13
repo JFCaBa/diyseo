@@ -200,8 +200,21 @@ test("ProspectDraftSchema refuses deceptive or long subjects and long bodies", (
   assert.equal(ProspectDraftSchema.safeParse({ ...draft, subject: "Una idea\npara ti" }).success, false);
   assert.equal(ProspectDraftSchema.safeParse({ ...draft, subject: "Una idea para ti\n" }).data?.subject, "Una idea para ti");
   assert.equal(ProspectDraftSchema.safeParse({ ...draft, subject: "x".repeat(121) }).success, false);
-  assert.equal(ProspectDraftSchema.safeParse({ ...draft, body: "x".repeat(1201) }).success, false);
-  assert.equal(ProspectDraftSchema.safeParse({ ...draft, body: "palabra ".repeat(121) }).success, false);
+  assert.equal(ProspectDraftSchema.safeParse({ ...draft, body: "x".repeat(1600) }).success, true);
+  assert.equal(ProspectDraftSchema.safeParse({ ...draft, body: "x".repeat(1601) }).success, false);
+  assert.equal(ProspectDraftSchema.safeParse({ ...draft, body: "palabra ".repeat(150) }).success, true);
+  const tooMany = ProspectDraftSchema.safeParse({ ...draft, body: "palabra ".repeat(171) });
+  assert.equal(tooMany.success, false);
+  assert.deepEqual(tooMany.error?.issues.map((issue) => issue.message), ["The message can have at most 170 words."]);
+});
+
+test("the draft card counts words against DRAFT_MAX_WORDS and caps the message at DRAFT_MAX_CHARS", async () => {
+  const { readFileSync } = await import("node:fs");
+  const card = readFileSync("components/prospect-card.tsx", "utf8");
+  assert.match(card, /words > DRAFT_MAX_WORDS/);
+  assert.match(card, /max: DRAFT_MAX_WORDS/);
+  assert.match(card, /maxLength=\{DRAFT_MAX_CHARS\}/);
+  assert.doesNotMatch(card, /words > 120/);
 });
 
 test("parseSuppressionEntry accepts emails and domains, normalised", () => {
@@ -366,13 +379,17 @@ test("discovery and rewrites build the AI context with the same helper", async (
 test("buildAssessmentContext copies the profile fields and turns pages into text", async () => {
   const { buildAssessmentContext } = await import("@/lib/prospects/discover");
   const profile = {
-    offer: "o", target: "t", fitSignals: "f", exclusionSignals: "e", messageGuidance: "m", links: ["https://x.example"], language: "es"
+    offer: "o", target: "t", fitSignals: "f", exclusionSignals: "e", messageGuidance: "m", links: ["https://x.example"], language: "es",
+    painPoints: "p1\np2", objection: "ob", dailyLimit: 10
   } as unknown as Parameters<typeof buildAssessmentContext>[0]["profile"];
   const ctx = buildAssessmentContext(
     { profile, brand: { siteName: "S" } as Parameters<typeof buildAssessmentContext>[0]["brand"] },
     { url: "https://c.example", pages: [{ url: "https://c.example/", html: "<p>Hola</p>" }], email: "info@c.example", emailKind: "own-domain-role" }
   );
-  assert.deepEqual(ctx.profile, { offer: "o", target: "t", fitSignals: "f", exclusionSignals: "e", messageGuidance: "m", links: ["https://x.example"], language: "es" });
+  assert.deepEqual(ctx.profile, {
+    offer: "o", target: "t", fitSignals: "f", exclusionSignals: "e", messageGuidance: "m", links: ["https://x.example"], language: "es",
+    painPoints: "p1\np2", objection: "ob"
+  });
   assert.equal(ctx.candidate.email, "info@c.example");
   assert.match(ctx.candidate.pagesText, /^https:\/\/c\.example\/\n.*Hola/);
 });

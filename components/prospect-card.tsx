@@ -17,6 +17,7 @@ import {
   suppressProspectReplyAction,
   type ProspectActionResult
 } from "@/lib/prospect-actions";
+import { DRAFT_MAX_CHARS, DRAFT_MAX_WORDS } from "@/lib/prospects/draft-limits";
 import type { DisplayStatus, ReplyView } from "@/lib/prospects/inbox";
 import type { FooterLang } from "@/lib/prospects/footer";
 import { manualEmailClipboard, prospectMailto } from "@/lib/prospects/mailto";
@@ -187,10 +188,10 @@ export function ProspectCard({ siteId, prospect, sender, manual, angles }: Props
           </label>
           <label className="text-sm font-medium text-ink">
             {t("prospects.card.message")}
-            <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={8} className="mt-1 w-full rounded-2xl border border-line px-4 py-3 text-sm" />
+            <textarea value={body} onChange={(e) => setBody(e.target.value)} maxLength={DRAFT_MAX_CHARS} rows={8} className="mt-1 w-full rounded-2xl border border-line px-4 py-3 text-sm" />
           </label>
           <div className="flex items-center justify-between text-xs">
-            <span className={words > 120 ? "font-semibold text-red-600" : "text-slate-500"}>{t("prospects.card.words", { count: words })}</span>
+            <span className={words > DRAFT_MAX_WORDS ? "font-semibold text-red-600" : "text-slate-500"}>{t("prospects.card.words", { count: words, max: DRAFT_MAX_WORDS })}</span>
             {dirty ? (
               <button type="button" className={secondary} disabled={pending} onClick={() => run(saveProspectDraftAction, { subject, body }, t("prospects.card.saved"))}>
                 {t("prospects.card.save")}

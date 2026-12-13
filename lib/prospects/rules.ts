@@ -26,6 +26,7 @@ export const RUN_DEADLINE_MS = 4 * 60_000;
 export const CSV_MAX_ROWS = 200;
 /** `Prospect.reason` of a candidate whose AI assessment failed (stored as a code; the inbox shows a localized text). */
 export const ASSESSMENT_FAILED_REASON = "assessment_failed";
+export { DRAFT_MAX_CHARS, DRAFT_MAX_WORDS } from "./draft-limits";
 
 export type ProspectSignals = { matched: string[]; excluded: string[] };
 

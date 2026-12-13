@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { bodyHash, effectiveProspectStatus, passesFit } from "../lib/prospects/rules";
+import { DRAFT_MAX_CHARS, DRAFT_MAX_WORDS, bodyHash, effectiveProspectStatus, passesFit } from "../lib/prospects/rules";
 import { composeEmail, footerLang, unsubscribeHeaders } from "../lib/prospects/footer";
 
 test("bodyHash ignores case, punctuation and spacing", () => {
@@ -44,4 +44,9 @@ test("unsubscribeHeaders", () => {
     "List-Unsubscribe": "<https://x.test/p>",
     "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"
   });
+});
+
+test("draft limits: 170 words and 1600 characters", () => {
+  assert.equal(DRAFT_MAX_WORDS, 170);
+  assert.equal(DRAFT_MAX_CHARS, 1600);
 });

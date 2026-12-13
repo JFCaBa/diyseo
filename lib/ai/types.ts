@@ -89,6 +89,10 @@ export type ProspectAssessmentContext = {
     messageGuidance: string;
     links: string[];
     language: string;
+    /** Problems the offer solves, one per line; empty means the draft keeps the plain shape. */
+    painPoints: string;
+    /** The objection the draft answers; used only when painPoints is not empty. */
+    objection: string;
   };
   brand: ArticleGenerationContext["brandProfile"] & { siteName: string; siteDomain: string };
   candidate: { url: string; pagesText: string; email: string; emailKind: string };

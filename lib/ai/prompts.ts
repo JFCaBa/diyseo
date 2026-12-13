@@ -7,6 +7,7 @@ import type {
   ProspectQueriesContext,
   ProspectReplyContext
 } from "@/lib/ai/types";
+import { DRAFT_MAX_WORDS } from "@/lib/prospects/rules";
 import { getTranslationLanguageLabel } from "@/lib/translations";
 
 function valueOrFallback(value: string | null | undefined, fallback = "Not provided") {
@@ -342,14 +343,14 @@ export function buildProspectAssessmentSystemPrompt(context: ProspectAssessmentC
     "- freeEmailIsBusiness: true only when the candidate email is on a free provider AND its local part clearly matches the business name; give the evidence in freeEmailEvidence. Otherwise false.",
     "",
     "Draft rules for subject and body:",
-    "- body: at most 170 words, plain text, one concrete reference to the recipient's own site taken from its pages, one call to action.",
+    `- body: aim for about 140 words and never more than ${DRAFT_MAX_WORDS} (at most ${DRAFT_MAX_WORDS} words), plain text, one concrete reference to the recipient's own site taken from its pages, one call to action.`,
     '- Open with the greeting a real person would write in that language, followed by the punctuation that language uses (in Spanish "Hola," never "Hola:"). Add a name only if the pages give the contact\'s name.',
     '- Write in the first person plural on behalf of the business ("we are writing from…"; in Spanish "os escribimos desde…"), never "I am from…".',
     "- End with one easy call to action: reply to this email, a short call, or trying it, using only what the profile says.",
     ...(angle ? ["- Lead with the angle above; do not mix in other angles."] : []),
     ...(problemFirst
       ? [
-          "- After the greeting, write the body in this order: (1) a one-sentence hook about one of the pain points, tied to something concrete on the recipient's own site; (2) " + painCount + " as a plain-text list, one per line starting with \"- \"; (3) the solution in one short paragraph, using only facts from the profile and the Brand DNA; " +
+          "- After the greeting, write the body in this order: (1) a one-sentence hook that mentions something concrete from the recipient's own site and links it to the general pattern behind one of the pain points, never saying or implying that the recipient has the problem; (2) " + painCount + " as a plain-text list, one per line starting with \"- \"; (3) the solution in one short paragraph, using only facts from the profile and the Brand DNA; " +
             (objection ? "(4) the objection answered in one or two sentences; (5) one call to action." : "(4) one call to action."),
           "- Use only the pain points listed above; never add others.",
           '- Present the pain points as patterns seen in similar businesses ("what we see in businesses like yours"), never as facts about this recipient: do not claim the recipient has any of these problems.',

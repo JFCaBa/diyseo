@@ -88,6 +88,16 @@ test("prospectMailto encodes subject and full text, and is null past the length 
   assert.equal(prospectMailto({ ...mail, body: "word ".repeat(400) }), null);
 });
 
+test("a realistic 165-word Spanish draft with signature and unsubscribe URL still gets a mailto", () => {
+  const sentence = "Hola, os escribimos desde Example Studio porque vimos que vuestra clínica ofrece reservas por teléfono y queremos ayudaros a reducir las ausencias con recordatorios automáticos. ";
+  const words = (sentence.repeat(10).split(/\s+/).filter(Boolean)).slice(0, 165).join(" ") + ".";
+  const es = { ...mail, lang: "es" as const, subject: "Una idea para reducir ausencias en vuestra clínica", body: words, signature: "Ana García — Example Studio" };
+  assert.equal(words.split(/\s+/).length, 165);
+  assert.ok(prospectMailto(es));
+  assert.equal(prospectMailto({ ...es, body: es.body + " " + "añadido ".repeat(150) }), null);
+  assert.equal(MAILTO_MAX_LENGTH, 2000);
+});
+
 test("the mailto helper stays client-safe (no node: imports)", async () => {
   const { readFileSync } = await import("node:fs");
   for (const file of ["lib/prospects/mailto.ts", "lib/prospects/footer.ts", "lib/public-blog-i18n.ts"]) {

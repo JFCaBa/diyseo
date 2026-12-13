@@ -526,8 +526,9 @@ export const ProspectQueriesSchema = z.object({
   painPoints: z
     .string()
     .transform((raw, ctx) => {
-      const { text, tooManyLines, tooLong } = normalizePainPoints(raw);
-      if (tooManyLines || tooLong) ctx.addIssue({ code: "custom", message: PAIN_POINTS_LINES });
+      const lines = raw.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).slice(0, PAIN_POINTS_MAX_LINES);
+      const text = lines.join("\n");
+      if (text.length > PAIN_POINTS_MAX_CHARS) ctx.addIssue({ code: "custom", message: PAIN_POINTS_LENGTH });
       return text;
     })
     .catch("")

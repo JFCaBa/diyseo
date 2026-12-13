@@ -1,7 +1,7 @@
 import { composeEmail, type FooterLang } from "@/lib/prospects/footer";
 
 /** Longer `mailto:` links are cut or refused by some mail apps, so the button is hidden past this. */
-export const MAILTO_MAX_LENGTH = 1800;
+export const MAILTO_MAX_LENGTH = 2000;
 
 export type ManualEmail = { email: string; subject: string; body: string; signature: string; unsubscribeUrl: string; lang: FooterLang };
 

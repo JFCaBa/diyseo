@@ -208,7 +208,9 @@ test("the suggestion keeps pain points and an objection, and drops each one that
   const tooLong = ProspectQueriesSchema.parse({ queries: ["a b c"], painPoints: "a".repeat(601), objection: "o".repeat(301) });
   assert.deepEqual([tooLong.queries, tooLong.painPoints, tooLong.objection], [["a b c"], "", ""]);
   const fiveLines = ProspectQueriesSchema.parse({ queries: ["a b c"], painPoints: "1\n2\n3\n4\n5", objection: "fine" });
-  assert.deepEqual([fiveLines.painPoints, fiveLines.objection], ["", "fine"]);
+  assert.deepEqual([fiveLines.painPoints, fiveLines.objection], ["1\n2\n3\n4", "fine"]);
+  const longFive = ProspectQueriesSchema.parse({ queries: ["a b c"], painPoints: ["a".repeat(200), "b".repeat(200), "c".repeat(200), "d".repeat(10), "e"].join("\n") });
+  assert.equal(longFive.painPoints, "");
   const edge = ProspectQueriesSchema.parse({ queries: ["a b c"], painPoints: "a".repeat(600), objection: "o".repeat(300) });
   assert.deepEqual([edge.painPoints.length, edge.objection.length], [600, 300]);
 });
@@ -261,11 +263,14 @@ test("with pain points the prompt lists them, gives the objection and asks for t
   assert.match(prompt, /--- PAIN POINTS ---\n- No-shows\n- Patients drop out\n/);
   assert.ok(prompt.includes("\nObjection to answer: It does not replace your staff.\n"));
   assert.match(prompt, /at most 170 words/);
-  const order = ["(1) a one-sentence hook", "(2) both pain points above as a plain-text list", "(3) the solution", "(4) the objection answered", "(5) one call to action"];
+  const order = ["(1) a one-sentence hook that mentions something concrete", "(2) both pain points above as a plain-text list", "(3) the solution", "(4) the objection answered", "(5) one call to action"];
   const positions = order.map((marker) => prompt.indexOf(marker));
   assert.ok(positions.every((position) => position >= 0), String(positions));
   assert.deepEqual([...positions].sort((a, b) => a - b), positions);
   assert.ok(prompt.includes("- Use only the pain points listed above; never add others."));
+  assert.match(prompt, /about 140 words and never more than 170/);
+  assert.match(prompt, /general pattern/);
+  assert.match(prompt, /never saying or implying that the recipient has the problem/);
   assert.match(prompt, /patterns seen in similar businesses/);
   assert.match(prompt, /never as facts about this recipient/);
   // The existing rules stay.

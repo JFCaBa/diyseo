@@ -44,3 +44,16 @@ test("snippetOf is bounded", () => {
   assert.ok(snippetOf("a ".repeat(400)).length <= 300);
   assert.equal(snippetOf("  a \n b  "), "a b");
 });
+
+test("replyBodyText cuts Outlook headers in es, pt and fr", () => {
+  assert.equal(replyBodyText("Vale\nDe: Ana <a@example.com>\nEnviado el: lunes, 8 de diciembre\nPara: yo\nfoo"), "Vale");
+  assert.equal(replyBodyText("Ok\nDe: Ana <a@example.com>\nEnviada em: segunda-feira, 8 de dezembro\nPara: eu\nfoo"), "Ok");
+  assert.equal(replyBodyText("Bien\nDe : Ana <a@example.com>\nEnvoyé : lundi 8 décembre\nÀ : moi\nfoo"), "Bien");
+});
+
+test("replyBodyText cuts one-line and wrapped English quote headers", () => {
+  assert.equal(replyBodyText("Yes\nOn Mon, 8 Dec 2026 at 10:00, Ana <a@example.com> wrote:\n> hi"), "Yes");
+  assert.equal(replyBodyText("Yes\nOn Mon, 8 Dec 2026 at 10:00, Ana <a@example.com>\nwrote:\n> hi"), "Yes");
+  assert.equal(replyBodyText("Sí\nEl lun, 8 dic 2026 a las 10:00, Ana <a@example.com>\nescribió:\n> hi"), "Sí");
+  assert.equal(replyBodyText("Oui\nLe lun. 8 déc. 2026 à 10:00, Ana <a@example.com>\na écrit :\n> hi"), "Oui");
+});

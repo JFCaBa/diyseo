@@ -42,8 +42,11 @@ const QUOTE_HEADER = [
   /^\s*Le\b.*\ba écrit\s?:\s*$/i,
   /^\s*-{3,}\s*Original Message\s*-{3,}\s*$/i,
 ];
-const FROM_LINE = /^\s*(De|From):\s/i;
-const SENT_LINE = /^\s*(Sent|Enviado|Date):/i;
+const FROM_LINE = /^\s*(De|From)\s?:\s/i;
+const SENT_LINE = /^\s*(Sent|Enviad[oa]( el| em)?|Envoy[ée]|Date|Fecha|Data)\s?:/i;
+// First line of a quote header that wraps; the next line ends with the verb.
+const WRAP_START = /^\s*(On|El|Em|Le)\b/i;
+const WRAP_END = /(wrote|escribi[óo]|escreveu|a écrit)\s?:\s*$/i;
 
 export function replyBodyText(text: string): string {
   const lines = text.replace(/\r\n?/g, "\n").split("\n");
@@ -51,6 +54,10 @@ export function replyBodyText(text: string): string {
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (QUOTE_HEADER.some((r) => r.test(line))) {
+      end = i;
+      break;
+    }
+    if (WRAP_START.test(line) && i + 1 < lines.length && WRAP_END.test(lines[i + 1])) {
       end = i;
       break;
     }

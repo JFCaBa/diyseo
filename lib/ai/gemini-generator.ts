@@ -5,8 +5,9 @@ import {
   buildSystemPrompt,
   buildUserPrompt
 } from "@/lib/ai/prompts";
+import { requestProspectAssessment, requestProspectQueries } from "@/lib/ai/prospects";
 import { requestSocialPosts } from "@/lib/ai/social";
-import type { AIGenerationService, SocialPostsGenerationContext, ArticleGenerationContext, BrandDNAGenerationContext } from "@/lib/ai/types";
+import type { AIGenerationService, ProspectAssessmentContext, ProspectQueriesContext, SocialPostsGenerationContext, ArticleGenerationContext, BrandDNAGenerationContext } from "@/lib/ai/types";
 
 type GeminiCandidatePart = {
   text?: string;
@@ -99,5 +100,13 @@ export class GeminiGenerator implements AIGenerationService {
 
   async generateSocialPosts(context: SocialPostsGenerationContext) {
     return requestSocialPosts((system, user) => this.requestJson(system, user), context);
+  }
+
+  async assessProspect(context: ProspectAssessmentContext) {
+    return requestProspectAssessment((system, user) => this.requestJson(system, user), context);
+  }
+
+  async suggestProspectQueries(context: ProspectQueriesContext) {
+    return requestProspectQueries((system, user) => this.requestJson(system, user), context);
   }
 }

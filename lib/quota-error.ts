@@ -1,4 +1,4 @@
-export type QuotaErrorCode = "trialEndedArticles" | "articlesExhausted" | "translationsNotIncluded" | "trialEndedSites" | "sitesLimit";
+export type QuotaErrorCode = "trialEndedArticles" | "articlesExhausted" | "translationsNotIncluded" | "trialEndedSites" | "sitesLimit" | "prospectsExhausted" | "prospectsNotIncluded";
 
 /** A limit that blocks the action. `message` is the English text; `code`/`vars` let the UI translate it. */
 export class QuotaError extends Error {

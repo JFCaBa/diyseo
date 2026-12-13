@@ -10,7 +10,7 @@ import { SidebarNav } from "@/components/sidebar-nav";
 import { SiteSelector } from "@/components/site-selector";
 import { isAdminEmail } from "@/lib/admin-access";
 import { auth } from "@/lib/auth";
-import { effectivePlan } from "@/lib/entitlements";
+import { effectivePlan, includesProspecting } from "@/lib/entitlements";
 import { getT } from "@/lib/i18n/server";
 import { prisma } from "@/lib/prisma";
 import { satelliteGrant } from "@/lib/satellite-entitlements";
@@ -60,7 +60,9 @@ export default async function SiteLayout({ children, params }: SiteLayoutProps) 
   }
 
   const isOwner = membership?.workspaceId === workspaceId && membership.role === "OWNER";
-  const satellites = workspace ? satelliteGroups(satelliteGrant(effectivePlan(workspace, new Date())), isOwner) : [];
+  const plan = workspace ? effectivePlan(workspace, new Date()) : null;
+  const satellites = plan ? satelliteGroups(satelliteGrant(plan), isOwner) : [];
+  const prospecting = plan ? includesProspecting(plan) : false;
 
   return (
     <AppI18n>
@@ -69,7 +71,7 @@ export default async function SiteLayout({ children, params }: SiteLayoutProps) 
         <div className="mb-8">
           <p className="text-xs font-semibold uppercase tracking-[0.28em] text-accent">DIYSEO</p>
         </div>
-        <SidebarNav siteId={siteId} satellites={satellites} isAdmin={isAdminEmail(session.user.email)} />
+        <SidebarNav siteId={siteId} satellites={satellites} prospecting={prospecting} isAdmin={isAdminEmail(session.user.email)} />
         <div className="mt-6 border-t border-line pt-6 dark:border-slate-800">
           <LocaleSwitcher className="mb-3 px-4" />
           <SignOutButton className="flex w-full items-center rounded-2xl px-4 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50 hover:text-ink dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100" />

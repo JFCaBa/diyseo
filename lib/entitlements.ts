@@ -7,6 +7,9 @@ export type BillingInterval = "monthly" | "annual";
 
 export const TRIAL_DAYS = 7;
 
+/** The trial gets Pro limits except prospecting, which is capped at a taste. */
+export const TRIAL_PROSPECTS = 10;
+
 /** Every new workspace gets the same trial; existing ones were migrated to COMP. */
 export function newTrialEndsAt(now: Date): Date {
   return new Date(now.getTime() + TRIAL_DAYS * 24 * 60 * 60 * 1000);
@@ -19,7 +22,8 @@ const NO_ACCESS: PlanLimits = {
   translations: false,
   members: 1,
   aiQuestions: 0,
-  adBusinesses: 0
+  adBusinesses: 0,
+  prospectsPerMonth: 0
 };
 
 export function paidPlanFor(id: PlanId): WorkspacePlan {
@@ -45,12 +49,19 @@ export function effectivePlan(ws: { plan: string; trialEndsAt: Date | null }, no
   }
 }
 
-/** `null` means no limits (COMP). The trial gets Pro's limits. */
+/** `null` means no limits (COMP). The trial gets Pro's limits, with a smaller prospecting cap. */
 export function limitsFor(plan: WorkspacePlan): PlanLimits | null {
   if (plan === "COMP") return null;
   if (plan === "NONE") return NO_ACCESS;
   const id: PlanId = plan === "TRIAL" ? "pro" : (plan.toLowerCase() as PlanId);
-  return PLANS.find((p) => p.id === id)!.limits;
+  const limits = PLANS.find((p) => p.id === id)!.limits;
+  return plan === "TRIAL" ? { ...limits, prospectsPerMonth: TRIAL_PROSPECTS } : limits;
+}
+
+/** Whether a plan includes prospecting: unlimited (COMP) or a monthly cap above zero. */
+export function includesProspecting(plan: WorkspacePlan): boolean {
+  const limits = limitsFor(plan);
+  return limits === null || limits.prospectsPerMonth > 0;
 }
 
 /** Quotas reset at the start of each calendar month, UTC. */

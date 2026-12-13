@@ -93,6 +93,7 @@ Required for most setups:
 - `IMAGE_PROVIDER`
 - `CRON_SECRET`
 - `AUTO_PUBLISH_INTERVAL_MINUTES` if you want the bundled worker to run on a custom cadence
+- `PROSPECTING_INTERVAL_MINUTES` if you want the bundled prospecting worker (`diyseo-prospecting-worker`, calls `/api/internal/cron/prospecting`) to run on a custom cadence; prospecting also needs `SERPER_API_KEY` and `SOCIAL_TOKEN_KEY`
 
 AI provider credentials:
 

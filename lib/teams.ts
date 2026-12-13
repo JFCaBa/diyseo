@@ -237,8 +237,8 @@ export async function acceptInvite(
 
 /**
  * One-off admin operation: folds a solo owner's workspace into a team
- * workspace. Their sites (with articles, keywords and brand profile) and AI
- * usage move over, the owner becomes a MEMBER of `into`, and the emptied
+ * workspace. Their sites (with articles, keywords and brand profile), AI
+ * usage and prospect history move over, the owner becomes a MEMBER of `into`, and the emptied
  * source workspace is deleted. Refuses (throws, nothing changes) when the
  * source has a team or a live subscription, or the destination has no free seat.
  */
@@ -287,6 +287,7 @@ export async function moveWorkspaceInto(
 
     const { count: sites } = await tx.siteProject.updateMany({ where: { workspaceId: fromWorkspaceId }, data: { workspaceId: intoWorkspaceId } });
     await tx.aiUsage.updateMany({ where: { workspaceId: fromWorkspaceId }, data: { workspaceId: intoWorkspaceId } });
+    await moveProspectHistory(tx, fromWorkspaceId, intoWorkspaceId);
 
     if (membership) {
       await tx.workspaceMember.update({ where: { id: membership.id }, data: { workspaceId: intoWorkspaceId, role: "MEMBER" } });
@@ -297,10 +298,41 @@ export async function moveWorkspaceInto(
 
     if (ownerInvite) await tx.workspaceInvite.update({ where: { id: ownerInvite.id }, data: { acceptedAt: now } });
 
-    // Members, invites, sites and AI usage are the only relations under Workspace; all emptied or moved above.
+    // Members, invites, sites, AI usage and prospect history (prospects, sent hashes, the workspace's own
+    // suppressions) are the only relations under Workspace; all emptied or moved above.
     await tx.workspace.delete({ where: { id: fromWorkspaceId } });
     return { sites };
   });
+}
+
+/**
+ * Moves the source workspace's prospect history into the destination, so deleting the source does not cascade it
+ * away: prospects follow their sites; sent hashes and the workspace's own suppressions are copied (an identical row
+ * already in the destination wins) and then removed from the source. Global suppressions (workspaceId null) are untouched.
+ */
+async function moveProspectHistory(tx: Tx, fromWorkspaceId: string, intoWorkspaceId: string): Promise<void> {
+  await tx.prospect.updateMany({ where: { workspaceId: fromWorkspaceId }, data: { workspaceId: intoWorkspaceId } });
+
+  const hashes = await tx.prospectSentHash.findMany({
+    where: { workspaceId: fromWorkspaceId },
+    select: { domain: true, bodyHash: true, sentAt: true }
+  });
+  if (hashes.length > 0) {
+    await tx.prospectSentHash.createMany({ data: hashes.map((h) => ({ ...h, workspaceId: intoWorkspaceId })), skipDuplicates: true });
+  }
+  await tx.prospectSentHash.deleteMany({ where: { workspaceId: fromWorkspaceId } });
+
+  const suppressions = await tx.prospectSuppression.findMany({
+    where: { workspaceId: fromWorkspaceId },
+    select: { value: true, kind: true, reason: true, createdAt: true }
+  });
+  if (suppressions.length > 0) {
+    await tx.prospectSuppression.createMany({
+      data: suppressions.map((row) => ({ ...row, workspaceId: intoWorkspaceId })),
+      skipDuplicates: true
+    });
+  }
+  await tx.prospectSuppression.deleteMany({ where: { workspaceId: fromWorkspaceId } });
 }
 
 /** Removes a MEMBER and signs them out of the hub. Throws for the OWNER or a non-member. */

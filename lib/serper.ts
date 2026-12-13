@@ -54,6 +54,43 @@ function matchesDomain(checkedHost: string, resultHost: string) {
   return resultHost === checkedHost || resultHost.endsWith(`.${checkedHost}`);
 }
 
+/** `timeoutMs`: aborts the request after this long (15 s by default); `null` waits as long as fetch does. */
+export type SerperDeps = { fetch?: typeof fetch; apiKey?: string; timeoutMs?: number | null };
+
+const SERPER_TIMEOUT_MS = 15_000;
+
+export async function serperPost(
+  endpoint: "search" | "places",
+  body: Record<string, unknown>,
+  deps: SerperDeps = {}
+): Promise<unknown> {
+  const apiKey = (deps.apiKey ?? process.env.SERPER_API_KEY)?.trim();
+
+  if (!apiKey) {
+    throw new Error("SERPER_API_KEY is not configured.");
+  }
+
+  const doFetch = deps.fetch ?? fetch;
+  const timeoutMs = deps.timeoutMs === undefined ? SERPER_TIMEOUT_MS : deps.timeoutMs;
+  const response = await doFetch(`https://google.serper.dev/${endpoint}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-API-KEY": apiKey
+    },
+    body: JSON.stringify(body),
+    cache: "no-store",
+    ...(timeoutMs === null ? {} : { signal: AbortSignal.timeout(timeoutMs) })
+  });
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new ProviderHttpError("serperSearch", response.status, errorText, `Serper search failed: ${response.status} ${errorText}`);
+  }
+
+  return response.json();
+}
+
 export async function runLiveSerpCheck(
   keyword: string,
   siteDomain: string,
@@ -95,22 +132,8 @@ export async function runLiveSerpCheck(
       page: pageNumber
     } satisfies Record<string, unknown>;
 
-    const response = await fetch("https://google.serper.dev/search", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-API-KEY": apiKey
-      },
-      body: JSON.stringify(requestBody),
-      cache: "no-store"
-    });
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      throw new ProviderHttpError("serperSearch", response.status, errorText, `Serper search failed: ${response.status} ${errorText}`);
-    }
-
-    const payload = (await response.json()) as SerperSearchResponse;
+    // The live SERP check keeps its original behaviour: no timeout of its own.
+    const payload = (await serperPost("search", requestBody, { timeoutMs: null })) as SerperSearchResponse;
     const organic = (payload.organic ?? []).slice(0, 10);
 
     if (pageNumber === 1) {

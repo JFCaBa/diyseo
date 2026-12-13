@@ -65,13 +65,20 @@ export function ProspectProfileForm({ siteId, initial, acknowledgedAt }: Props) 
         return;
       }
       const { suggestion } = result;
+      // Offer, target, locations and queries are regenerated; the other fields are only filled while empty.
+      const keep = (current: string, suggested: string) => (current.trim() ? current : suggested);
       setValues((v) => ({
         ...v,
         offer: suggestion.offer,
         target: suggestion.target,
         locations: suggestion.locations.join("\n"),
         language: suggestion.language,
-        queries: suggestion.queries.join("\n")
+        queries: suggestion.queries.join("\n"),
+        fitSignals: keep(v.fitSignals, suggestion.fitSignals),
+        exclusionSignals: keep(v.exclusionSignals, suggestion.exclusionSignals),
+        messageGuidance: keep(v.messageGuidance, suggestion.messageGuidance),
+        links: keep(v.links, suggestion.links.join("\n")),
+        signature: keep(v.signature, suggestion.signature)
       }));
       setMessage({ ok: true, text: t("prospects.profile.filled") });
     });

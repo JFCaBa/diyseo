@@ -1,4 +1,4 @@
-import { ZodError, type ZodType } from "zod";
+import { ZodError, type ZodType, type ZodTypeDef } from "zod";
 
 import {
   buildProspectAssessmentSystemPrompt,
@@ -7,12 +7,12 @@ import {
   buildProspectQueriesUserPrompt
 } from "@/lib/ai/prompts";
 import type { ProspectAssessmentContext, ProspectQueriesContext } from "@/lib/ai/types";
-import { ProspectAssessmentSchema, ProspectQueriesSchema, type ProspectAssessment } from "@/lib/validations";
+import { ProspectAssessmentSchema, ProspectQueriesSchema, type ProspectAssessment, type ProspectProfileSuggestionAI } from "@/lib/validations";
 
 type RequestJson = (systemText: string, userText: string) => Promise<unknown>;
 
 /** One request; an answer that breaks the schema is retried once with what was wrong. */
-async function requestValidated<T>(requestJson: RequestJson, schema: ZodType<T>, system: string, user: string): Promise<T> {
+async function requestValidated<T>(requestJson: RequestJson, schema: ZodType<T, ZodTypeDef, unknown>, system: string, user: string): Promise<T> {
   const first = schema.safeParse(await requestJson(system, user));
   if (first.success) return first.data;
   const issues = first.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
@@ -31,6 +31,9 @@ export function requestProspectAssessment(requestJson: RequestJson, context: Pro
   );
 }
 
-export function requestProspectQueries(requestJson: RequestJson, context: ProspectQueriesContext): Promise<{ queries: string[] }> {
+export function requestProspectQueries(
+  requestJson: RequestJson,
+  context: ProspectQueriesContext
+): Promise<ProspectProfileSuggestionAI> {
   return requestValidated(requestJson, ProspectQueriesSchema, buildProspectQueriesSystemPrompt(context), buildProspectQueriesUserPrompt());
 }

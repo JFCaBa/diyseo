@@ -335,15 +335,21 @@ export function buildProspectAssessmentUserPrompt(context: ProspectAssessmentCon
 }
 
 export function buildProspectQueriesSystemPrompt(context: ProspectQueriesContext) {
-  const { profile } = context;
+  const { profile, brand } = context;
   return [
-    "You write web search queries that find businesses who would be customers of the offer below.",
-    `Write the queries in this exact language: ${prospectLanguageName(profile.language)}.`,
+    "You help set up a prospecting profile: web search queries that find businesses who would be customers of the offer below, and short notes that guide who fits and how the first email should sound.",
+    `Write everything in this exact language: ${prospectLanguageName(profile.language)}.`,
     "Offer: " + valueOrFallback(profile.offer),
     "Ideal target: " + valueOrFallback(profile.target),
     "Locations: " + (profile.locations.length > 0 ? profile.locations.join(", ") : "not specified"),
-    "Give 5 to 15 short, varied queries that surface the businesses' own websites (not directories or articles); combine the target with the locations when given.",
-    'Reply with a single JSON object only: {"queries": ["..."]}'
+    "Brand voice: " + valueOrFallback(brand?.voiceTone),
+    "Topics to avoid: " + valueOrFallback(brand?.topicsToAvoid, "none"),
+    "Key themes: " + valueOrFallback(brand?.keyThemes),
+    "queries: 5 to 15 short, varied queries that surface the businesses' own websites (not directories or articles); combine the target with the locations when given.",
+    "fitSignals: 2 to 5 short lines, one per line, saying what a business's own website shows when it is a good candidate.",
+    "exclusionSignals: 2 to 5 short lines, one per line, saying what rules a business out (for example competitors, directories, very large chains).",
+    "messageGuidance: 2 to 4 short lines on the tone of the first email, following the brand voice; say what to avoid, including the topics to avoid. Never mention prices, discounts or promises that the offer does not state.",
+    'Reply with a single JSON object only: {"queries": ["..."], "fitSignals": "...", "exclusionSignals": "...", "messageGuidance": "..."}'
   ].join("\n");
 }
 

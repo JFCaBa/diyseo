@@ -489,8 +489,13 @@ export const ProspectAssessmentSchema = z.object({
 export type ProspectAssessment = z.infer<typeof ProspectAssessmentSchema>;
 
 export const ProspectQueriesSchema = z.object({
-  queries: z.array(z.string().min(3).max(120)).min(1).max(20)
+  queries: z.array(z.string().min(3).max(120)).min(1).max(20),
+  // Profile suggestions beyond the queries: optional, so a model that leaves one out still gives the queries.
+  fitSignals: z.string().trim().max(1000).catch("").default(""),
+  exclusionSignals: z.string().trim().max(1000).catch("").default(""),
+  messageGuidance: z.string().trim().max(1000).catch("").default("")
 });
+export type ProspectProfileSuggestionAI = z.infer<typeof ProspectQueriesSchema>;
 
 // Prospecting forms. Lists are textareas, one entry per line; checkboxes are "on" when ticked and absent otherwise.
 

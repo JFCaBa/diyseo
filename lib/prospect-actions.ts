@@ -13,6 +13,7 @@ import { parseProspectCsv, queueCsvRows } from "@/lib/prospects/csv";
 import { buildAssessmentContext, errorLogFields, loadCandidateContext, siteScoringCeiling } from "@/lib/prospects/discover";
 import { footerLang } from "@/lib/prospects/footer";
 import { buildOutgoingMail, isAbsoluteAppOrigin } from "@/lib/prospects/outgoing";
+import { profileSiteDefaults } from "@/lib/prospects/profile-defaults";
 import { prospectingIncluded, reserveScoring, utcDayStart } from "@/lib/prospects/quota";
 import { bodyHash, CSV_MAX_ROWS, effectiveProspectStatus } from "@/lib/prospects/rules";
 import { SmtpSendError, sendMail, type OutgoingMail, type SmtpSettings } from "@/lib/prospects/smtp";
@@ -38,7 +39,18 @@ import { findSiteInWorkspace } from "@/lib/workspace-guards";
 
 export type ProspectActionResult = { ok: true } | { ok: false; error: string };
 type Failure = { ok: false; error: string };
-export type ProspectSuggestion = { offer: string; target: string; locations: string[]; language: string; queries: string[] };
+export type ProspectSuggestion = {
+  offer: string;
+  target: string;
+  locations: string[];
+  language: string;
+  queries: string[];
+  fitSignals: string;
+  exclusionSignals: string;
+  messageGuidance: string;
+  links: string[];
+  signature: string;
+};
 export type ProspectSuggestionResult = { ok: true; suggestion: ProspectSuggestion } | Failure;
 export type ProspectCsvImportResult = { ok: true; queued: number; skipped: number; invalid: number } | Failure;
 export type SuppressionImportResult = { ok: true; added: number; invalid: number } | Failure;
@@ -160,8 +172,21 @@ export async function suggestProspectProfileAction(formData: FormData): Promise<
   const site = await prisma.siteProject.findFirst({
     where: { id: siteId, workspaceId: owner.workspaceId },
     select: {
-      brandProfile: { select: { businessType: true, targetAudience: true, serviceArea: true, contentLanguage: true } },
-      prospectProfile: { select: { offer: true, target: true, locations: true, language: true } }
+      name: true,
+      domain: true,
+      brandProfile: {
+        select: {
+          businessType: true,
+          targetAudience: true,
+          serviceArea: true,
+          contentLanguage: true,
+          brandVoiceTone: true,
+          topicsToAvoid: true,
+          keyThemes: true
+        }
+      },
+      prospectProfile: { select: { offer: true, target: true, locations: true, language: true } },
+      mailConnection: { select: { fromName: true } }
     }
   });
   if (!site) return fail(NOT_FOUND);
@@ -179,8 +204,12 @@ export async function suggestProspectProfileAction(formData: FormData): Promise<
   if (!suggestAllowed(owner.workspaceId)) return fail(TOO_MANY_SUGGESTIONS);
 
   try {
-    const { queries } = await getAIGenerationService().suggestProspectQueries({ profile: { offer, target, locations, language } });
-    return { ok: true, suggestion: { offer, target, locations, language, queries } };
+    const ai = await getAIGenerationService().suggestProspectQueries({
+      profile: { offer, target, locations, language },
+      brand: { voiceTone: brand?.brandVoiceTone, topicsToAvoid: brand?.topicsToAvoid, keyThemes: brand?.keyThemes }
+    });
+    const defaults = profileSiteDefaults({ name: site.name, domain: site.domain, fromName: site.mailConnection?.fromName ?? null });
+    return { ok: true, suggestion: { offer, target, locations, language, ...ai, ...defaults } };
   } catch (error) {
     console.error("prospect_suggestion_failed", errorLogFields(error));
     return fail(SUGGEST_FAILED);

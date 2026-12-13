@@ -274,3 +274,19 @@ test("buildAssessmentContext copies the profile fields and turns pages into text
   assert.equal(ctx.candidate.email, "info@c.example");
   assert.match(ctx.candidate.pagesText, /^https:\/\/c\.example\/\n.*Hola/);
 });
+
+test("profile defaults from the site: link to the real domain, signature from the sender or site name", async () => {
+  const { profileSiteDefaults } = await import("@/lib/prospects/profile-defaults");
+  assert.deepEqual(profileSiteDefaults({ name: "SerFuncionario", domain: "serfuncionario.com", fromName: null }), {
+    links: ["https://serfuncionario.com"],
+    signature: "SerFuncionario\nhttps://serfuncionario.com"
+  });
+  assert.deepEqual(profileSiteDefaults({ name: "Site", domain: "https://www.ejemplo.es/", fromName: "Ana · Ejemplo" }), {
+    links: ["https://www.ejemplo.es"],
+    signature: "Ana · Ejemplo\nhttps://www.ejemplo.es"
+  });
+  // A placeholder domain gives no link, and the signature keeps only the name when it is long enough.
+  const placeholder = profileSiteDefaults({ name: "Mi negocio local", domain: "fisioruzafa.example.com", fromName: null });
+  assert.deepEqual(placeholder, { links: [], signature: "Mi negocio local" });
+  assert.deepEqual(profileSiteDefaults({ name: "Bar", domain: "demo.example.com", fromName: null }), { links: [], signature: "" });
+});

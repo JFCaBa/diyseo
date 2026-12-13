@@ -108,3 +108,31 @@ test("prospect prompts name the language instead of giving its ISO code", async 
   const fallback = buildProspectQueriesSystemPrompt({ profile: { offer: "x", target: "y", locations: [], language: "" } });
   assert.match(fallback, /in this exact language: English\./);
 });
+
+test("the profile suggestion also returns fit and exclusion signals and message guidance; missing ones become empty", async () => {
+  const full = await requestProspectQueries(async () => ({
+    queries: ["academia oposiciones justicia"],
+    fitSignals: "Prepara oposiciones de justicia",
+    exclusionSignals: "Editoriales",
+    messageGuidance: "Cercano y breve"
+  }), { profile: { offer: "x", target: "y", locations: [], language: "es" } });
+  assert.equal(full.fitSignals, "Prepara oposiciones de justicia");
+  assert.equal(full.exclusionSignals, "Editoriales");
+  assert.equal(full.messageGuidance, "Cercano y breve");
+  const bare = await requestProspectQueries(async () => ({ queries: ["a b c"] }), { profile: { offer: "x", target: "y", locations: [], language: "es" } });
+  assert.deepEqual([bare.fitSignals, bare.exclusionSignals, bare.messageGuidance], ["", "", ""]);
+});
+
+test("the profile suggestion prompt uses the Brand DNA tone, topics to avoid and key themes when given", async () => {
+  const { buildProspectQueriesSystemPrompt } = await import("@/lib/ai/prompts");
+  const prompt = buildProspectQueriesSystemPrompt({
+    profile: { offer: "x", target: "y", locations: [], language: "es" },
+    brand: { voiceTone: "Cercano", topicsToAvoid: "Política", keyThemes: "Tests AGE" }
+  });
+  assert.match(prompt, /Brand voice: Cercano/);
+  assert.match(prompt, /Topics to avoid: Política/);
+  assert.match(prompt, /Key themes: Tests AGE/);
+  assert.match(prompt, /"fitSignals"/);
+  assert.match(prompt, /"exclusionSignals"/);
+  assert.match(prompt, /"messageGuidance"/);
+});

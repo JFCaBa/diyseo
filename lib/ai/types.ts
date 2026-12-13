@@ -65,7 +65,7 @@ export interface AIGenerationService {
   generateBrandDNA(context: BrandDNAGenerationContext): Promise<GeneratedBrandDNAInput>;
   generateSocialPosts(context: SocialPostsGenerationContext): Promise<GeneratedSocialPosts>;
   assessProspect(context: ProspectAssessmentContext): Promise<ProspectAssessment>;
-  suggestProspectQueries(context: ProspectQueriesContext): Promise<{ queries: string[] }>;
+  suggestProspectQueries(context: ProspectQueriesContext): Promise<{ queries: string[]; fitSignals: string; exclusionSignals: string; messageGuidance: string }>;
 }
 
 export interface AIImageGenerationService {
@@ -95,4 +95,6 @@ export type ProspectAssessmentContext = {
 
 export type ProspectQueriesContext = {
   profile: { offer: string; target: string; locations: string[]; language: string };
+  /** Brand DNA fields that shape the suggested signals and message guidance. */
+  brand?: { voiceTone?: string | null; topicsToAvoid?: string | null; keyThemes?: string | null };
 };

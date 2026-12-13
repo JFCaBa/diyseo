@@ -58,6 +58,12 @@ export function limitsFor(plan: WorkspacePlan): PlanLimits | null {
   return plan === "TRIAL" ? { ...limits, prospectsPerMonth: TRIAL_PROSPECTS } : limits;
 }
 
+/** Whether a plan includes prospecting: unlimited (COMP) or a monthly cap above zero. */
+export function includesProspecting(plan: WorkspacePlan): boolean {
+  const limits = limitsFor(plan);
+  return limits === null || limits.prospectsPerMonth > 0;
+}
+
 /** Quotas reset at the start of each calendar month, UTC. */
 export function monthStartUtc(now: Date): Date {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));

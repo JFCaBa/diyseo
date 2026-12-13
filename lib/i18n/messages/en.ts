@@ -9,13 +9,17 @@ export const en = {
     greeting: "Hello, {name}"
   },
   nav: {
+    site: "Site",
     blog: "Blog",
     dashboard: "Dashboard",
     brandDna: "Brand DNA",
     calendar: "Calendar",
     articles: "Articles",
     keywords: "Keywords",
-    prospects: "Prospects",
+    outreach: "Outreach",
+    prospectsInbox: "Inbox",
+    prospectsReport: "Weekly report",
+    prospectsSettings: "Outreach settings",
     analytics: "Analytics",
     api: "API",
     settings: "Settings",
@@ -1037,11 +1041,6 @@ export const en = {
     queued: "Queued from CSV: {count}",
     showingLatest: "Showing the latest {shown} of {total}.",
     noEmailDescription: "Businesses that fit but publish no usable contact address. Contact them some other way if you like.",
-    nav: {
-      inbox: "Inbox",
-      report: "Weekly report",
-      settings: "Settings"
-    },
     upgrade: {
       title: "Prospecting is not included in your plan",
       body: "Prospecting finds businesses that could use what you offer and writes a first email for each one. It is included in the Pro and Agency plans.",

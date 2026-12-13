@@ -6,13 +6,17 @@ export const es: Messages = {
     greeting: "Hola, {name}"
   },
   nav: {
+    site: "Sitio",
     blog: "Blog",
     dashboard: "Panel",
     brandDna: "Brand DNA",
     calendar: "Calendario",
     articles: "Artículos",
     keywords: "Palabras clave",
-    prospects: "Clientes potenciales",
+    outreach: "Captación",
+    prospectsInbox: "Bandeja",
+    prospectsReport: "Informe semanal",
+    prospectsSettings: "Ajustes de captación",
     analytics: "Analítica",
     api: "API",
     settings: "Ajustes",
@@ -1037,11 +1041,6 @@ export const es: Messages = {
     queued: "En cola desde CSV: {count}",
     showingLatest: "Mostrando los {shown} más recientes de {total}.",
     noEmailDescription: "Negocios que encajan pero no publican ninguna dirección de contacto válida. Contacta con ellos de otra forma si quieres.",
-    nav: {
-      inbox: "Bandeja",
-      report: "Informe semanal",
-      settings: "Ajustes"
-    },
     upgrade: {
       title: "La prospección no está incluida en tu plan",
       body: "La prospección encuentra negocios que podrían necesitar lo que ofreces y escribe un primer correo para cada uno. Está incluida en los planes Pro y Agency.",

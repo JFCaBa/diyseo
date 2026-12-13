@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 
-import { effectivePlan, limitsFor, monthStartUtc } from "@/lib/entitlements";
+import { effectivePlan, includesProspecting, limitsFor, monthStartUtc } from "@/lib/entitlements";
 import { prisma } from "@/lib/prisma";
 import { WORKSPACE_DAILY_SCORING } from "@/lib/prospects/rules";
 import { QuotaError } from "@/lib/quota-error";
@@ -27,8 +27,8 @@ export async function prospectAllowance(workspaceId: string, now: Date = new Dat
 
 /** Whether the workspace's plan in force includes prospecting: unlimited (COMP) or a monthly cap above zero. */
 export async function prospectingIncluded(workspaceId: string, now: Date = new Date()): Promise<boolean> {
-  const { limit } = await planFor(prisma, workspaceId, now);
-  return limit === null || limit > 0;
+  const { plan } = await planFor(prisma, workspaceId, now);
+  return includesProspecting(plan);
 }
 
 /**

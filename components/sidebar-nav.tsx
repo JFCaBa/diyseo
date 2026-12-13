@@ -12,19 +12,39 @@ type NavItem = { label: string; href: string };
 type NavGroup = { label: string; items: NavItem[] };
 type KeyedGroup = { labelKey: MessageKey; items: Array<{ labelKey: MessageKey; href: string }> };
 
-const blogGroup: KeyedGroup = {
-  labelKey: "nav.blog",
+const siteGroup: KeyedGroup = {
+  labelKey: "nav.site",
   items: [
     { labelKey: "nav.dashboard", href: "" },
     { labelKey: "nav.brandDna", href: "/brand-dna" },
+    { labelKey: "nav.settings", href: "/settings" }
+  ]
+};
+
+const blogGroup: KeyedGroup = {
+  labelKey: "nav.blog",
+  items: [
     { labelKey: "nav.calendar", href: "/calendar" },
     { labelKey: "nav.articles", href: "/articles" },
     { labelKey: "nav.keywords", href: "/keywords" },
-    { labelKey: "nav.prospects", href: "/prospects" },
     { labelKey: "nav.analytics", href: "/analytics" },
-    { labelKey: "nav.api", href: "/api" },
-    { labelKey: "nav.settings", href: "/settings" }
+    { labelKey: "nav.api", href: "/api" }
   ]
+};
+
+/** Plans without prospecting (Starter, ended trial) get the upgrade link instead, like the satellites. */
+const outreachGroup: KeyedGroup = {
+  labelKey: "nav.outreach",
+  items: [
+    { labelKey: "nav.prospectsInbox", href: "/prospects" },
+    { labelKey: "nav.prospectsReport", href: "/prospects/report" },
+    { labelKey: "nav.prospectsSettings", href: "/prospects/settings" }
+  ]
+};
+
+const outreachUpgrade: KeyedGroup = {
+  labelKey: "nav.outreach",
+  items: [{ labelKey: "satellite.upgradeToUnlock", href: "/billing" }]
 };
 
 const accountGroup: KeyedGroup = {
@@ -36,7 +56,7 @@ const accountGroup: KeyedGroup = {
 };
 
 /** Items with sub-pages (e.g. Articles) stay active below them; group roots ("", "/ads") only on themselves. */
-const NESTED = new Set(["/brand-dna", "/calendar", "/articles", "/keywords", "/prospects", "/analytics", "/api"]);
+const NESTED = new Set(["/brand-dna", "/calendar", "/articles", "/keywords", "/analytics", "/api"]);
 
 /** Absolute: not prefixed with the site id. */
 const ADMIN_HREF = "/admin";
@@ -44,10 +64,12 @@ const ADMIN_HREF = "/admin";
 type SidebarNavProps = {
   siteId: string;
   satellites: SatelliteGroup[];
+  /** Whether the plan in force includes prospecting. */
+  prospecting?: boolean;
   isAdmin?: boolean;
 };
 
-export function SidebarNav({ siteId, satellites, isAdmin = false }: SidebarNavProps) {
+export function SidebarNav({ siteId, satellites, prospecting = false, isAdmin = false }: SidebarNavProps) {
   const pathname = usePathname();
   const t = useT();
   const translate = (group: KeyedGroup): NavGroup => ({
@@ -61,7 +83,13 @@ export function SidebarNav({ siteId, satellites, isAdmin = false }: SidebarNavPr
     label: t(group.labelKey),
     items: group.items.map((item) => ({ label: t(item.labelKey), href: item.href }))
   }));
-  const groups: NavGroup[] = [translate(blogGroup), ...satelliteNav, translate(account)];
+  const groups: NavGroup[] = [
+    translate(siteGroup),
+    translate(blogGroup),
+    translate(prospecting ? outreachGroup : outreachUpgrade),
+    ...satelliteNav,
+    translate(account)
+  ];
 
   return (
     <nav className="space-y-6">

@@ -105,11 +105,26 @@ test("the mail connection form never receives the stored password, only hasPassw
   assert.match(page, /hasPassword: mail\.passwordEncrypted\.length > 0/);
 });
 
-test("the sidebar lists Prospects after Keywords, active on its sub-pages", async () => {
+test("the sidebar splits Site, Blog and Outreach; Outreach shows its three pages only when the plan includes prospecting", async () => {
   const { readFileSync } = await import("node:fs");
   const nav = readFileSync("components/sidebar-nav.tsx", "utf8");
-  assert.match(nav, /\{ labelKey: "nav\.keywords", href: "\/keywords" \},\s*\{ labelKey: "nav\.prospects", href: "\/prospects" \}/);
-  assert.match(nav, /NESTED = new Set\(\[[^\]]*"\/prospects"/);
+  assert.match(nav, /labelKey: "nav\.site",\s*items: \[\s*\{ labelKey: "nav\.dashboard", href: "" \},\s*\{ labelKey: "nav\.brandDna", href: "\/brand-dna" \},\s*\{ labelKey: "nav\.settings", href: "\/settings" \}\s*\]/);
+  assert.match(nav, /\{ labelKey: "nav\.prospectsInbox", href: "\/prospects" \},\s*\{ labelKey: "nav\.prospectsReport", href: "\/prospects\/report" \},\s*\{ labelKey: "nav\.prospectsSettings", href: "\/prospects\/settings" \}/);
+  assert.match(nav, /translate\(prospecting \? outreachGroup : outreachUpgrade\)/);
+  // The inbox must not stay highlighted on the report and settings pages.
+  assert.doesNotMatch(nav, /NESTED = new Set\(\[[^\]]*"\/prospects"/);
+  const layout = readFileSync("app/[siteId]/layout.tsx", "utf8");
+  assert.match(layout, /prospecting=\{prospecting\}/);
+});
+
+test("includesProspecting: Pro, Agency, trial and COMP yes; Starter and no plan no", async () => {
+  const { includesProspecting } = await import("../lib/entitlements");
+  assert.equal(includesProspecting("PRO"), true);
+  assert.equal(includesProspecting("AGENCY"), true);
+  assert.equal(includesProspecting("TRIAL"), true);
+  assert.equal(includesProspecting("COMP"), true);
+  assert.equal(includesProspecting("STARTER"), false);
+  assert.equal(includesProspecting("NONE"), false);
 });
 
 test("the inbox UI: SMTP sending needs an absolute app URL, copying reports failures, CSV import is owner-only", async () => {

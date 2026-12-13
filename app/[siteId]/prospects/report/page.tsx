@@ -1,5 +1,5 @@
 import { PageHeader } from "@/components/page-header";
-import { ProspectsNav, ProspectsUpgradeNotice } from "@/components/prospects-chrome";
+import { ProspectsUpgradeNotice } from "@/components/prospects-chrome";
 import { getT, getUiLocale } from "@/lib/i18n/server";
 import { formatDateMedium, formatNumber } from "@/lib/i18n/translate";
 import { prisma } from "@/lib/prisma";
@@ -19,7 +19,7 @@ export default async function ProspectsReportPage({ params }: ProspectsReportPag
   const allowance = await prospectAllowance(workspaceId);
 
   const header = (
-    <PageHeader title={t("prospects.report.title")} description={t("prospects.report.description")} action={<ProspectsNav siteId={siteId} active="report" />} />
+    <PageHeader title={t("prospects.report.title")} description={t("prospects.report.description")} />
   );
 
   if (allowance.limit === 0) {

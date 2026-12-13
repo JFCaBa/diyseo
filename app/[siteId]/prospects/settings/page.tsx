@@ -3,7 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { PageHeader } from "@/components/page-header";
 import { ProspectProfileForm, type ProspectProfileValues } from "@/components/prospect-profile-form";
 import { ProspectSuppressionForm } from "@/components/prospect-suppression-form";
-import { ProspectsNav, ProspectsUpgradeNotice } from "@/components/prospects-chrome";
+import { ProspectsUpgradeNotice } from "@/components/prospects-chrome";
 import { SiteMailConnectionForm } from "@/components/site-mail-connection-form";
 import { getT } from "@/lib/i18n/server";
 import { prisma } from "@/lib/prisma";
@@ -26,7 +26,7 @@ export default async function ProspectsSettingsPage({ params }: ProspectsSetting
   const isOwner = role === "OWNER";
 
   const header = (
-    <PageHeader title={t("prospects.settings.title")} description={t("prospects.settings.description")} action={<ProspectsNav siteId={siteId} active="settings" />} />
+    <PageHeader title={t("prospects.settings.title")} description={t("prospects.settings.description")} />
   );
 
   // Mail connection for the form: never the encrypted password, only whether one is saved.

@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { PageHeader } from "@/components/page-header";
 import type { ProspectView } from "@/components/prospect-card";
-import { ProspectsNav, ProspectsUpgradeNotice } from "@/components/prospects-chrome";
+import { ProspectsUpgradeNotice } from "@/components/prospects-chrome";
 import { ProspectsInbox } from "@/components/prospects-inbox";
 import { getAppOrigin } from "@/lib/app-origin";
 import { getT, getUiLocale } from "@/lib/i18n/server";
@@ -51,7 +51,6 @@ export default async function ProspectsPage({ params }: ProspectsPageProps) {
     <PageHeader
       title={t("prospects.title")}
       description={t("prospects.description")}
-      action={<ProspectsNav siteId={siteId} active="inbox" />}
     />
   );
 

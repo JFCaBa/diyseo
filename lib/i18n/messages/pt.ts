@@ -6,13 +6,17 @@ export const pt: Messages = {
     greeting: "Olá, {name}"
   },
   nav: {
+    site: "Site",
     blog: "Blog",
     dashboard: "Painel",
     brandDna: "Brand DNA",
     calendar: "Calendário",
     articles: "Artigos",
     keywords: "Palavras-chave",
-    prospects: "Clientes potenciais",
+    outreach: "Prospeção",
+    prospectsInbox: "Caixa de entrada",
+    prospectsReport: "Relatório semanal",
+    prospectsSettings: "Definições de prospeção",
     analytics: "Análise",
     api: "API",
     settings: "Definições",
@@ -1038,11 +1042,6 @@ export const pt: Messages = {
     queued: "Em fila a partir do CSV: {count}",
     showingLatest: "A mostrar os {shown} mais recentes de {total}.",
     noEmailDescription: "Negócios que encaixam mas não publicam nenhum endereço de contacto utilizável. Contacta-os de outra forma, se quiseres.",
-    nav: {
-      inbox: "Caixa de entrada",
-      report: "Relatório semanal",
-      settings: "Definições"
-    },
     upgrade: {
       title: "A prospeção não está incluída no teu plano",
       body: "A prospeção encontra negócios que podem precisar do que ofereces e escreve um primeiro email para cada um. Está incluída nos planos Pro e Agency.",

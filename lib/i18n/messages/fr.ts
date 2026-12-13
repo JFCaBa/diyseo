@@ -6,13 +6,17 @@ export const fr: Messages = {
     greeting: "Bonjour, {name}"
   },
   nav: {
+    site: "Site",
     blog: "Blog",
     dashboard: "Tableau de bord",
     brandDna: "Brand DNA",
     calendar: "Calendrier",
     articles: "Articles",
     keywords: "Mots-clés",
-    prospects: "Prospects",
+    outreach: "Prospection",
+    prospectsInbox: "Boîte de réception",
+    prospectsReport: "Rapport hebdomadaire",
+    prospectsSettings: "Paramètres de prospection",
     analytics: "Statistiques",
     api: "API",
     settings: "Paramètres",
@@ -1034,11 +1038,6 @@ export const fr: Messages = {
     queued: "En file d'attente depuis le CSV : {count}",
     showingLatest: "Affichage des {shown} plus récents sur {total}.",
     noEmailDescription: "Des entreprises qui correspondent mais ne publient aucune adresse de contact utilisable. Contactez-les autrement si vous le souhaitez.",
-    nav: {
-      inbox: "Boîte de réception",
-      report: "Rapport hebdomadaire",
-      settings: "Paramètres"
-    },
     upgrade: {
       title: "La prospection n'est pas incluse dans votre offre",
       body: "La prospection trouve des entreprises qui pourraient avoir besoin de ce que vous proposez et rédige un premier e-mail pour chacune. Elle est incluse dans les offres Pro et Agency.",

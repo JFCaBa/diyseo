@@ -18,6 +18,7 @@ import {
   type ProspectSignals
 } from "@/lib/prospects/rules";
 import { searchCandidates, type SearchHit } from "@/lib/prospects/search";
+import { chooseAngleFor } from "@/lib/prospects/angles-db";
 import { isSuppressed, suppressionValuesFor } from "@/lib/prospects/suppression";
 import { visitCandidate } from "@/lib/prospects/visit";
 import { isQuotaError } from "@/lib/quota-error";
@@ -260,9 +261,10 @@ export async function processCandidate(hit: CandidateInput, ctx: CandidateContex
   }
 
   let assessment: Awaited<ReturnType<DiscoverDeps["ai"]["assessProspect"]>>;
+  const angle = await chooseAngleFor(db, ctx.siteId, now);
   try {
     assessment = await deps.ai.assessProspect(
-      buildAssessmentContext(ctx, { url: hit.url, pages: visit.pages, email: best.email, emailKind: best.kind })
+      buildAssessmentContext(ctx, { url: hit.url, pages: visit.pages, email: best.email, emailKind: best.kind }, angle)
     );
   } catch (error) {
     // A provider or schema failure sets this candidate aside for good (its scoring is spent); the run goes on.
@@ -305,6 +307,7 @@ export async function processCandidate(hit: CandidateInput, ctx: CandidateContex
           emailKind: best.kind,
           subject: assessment.subject,
           body: assessment.body,
+          angleId: angle?.id ?? null,
           countedAt: now
         }
       });

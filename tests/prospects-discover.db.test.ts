@@ -115,6 +115,7 @@ function fakes(world: World) {
   const searches: Array<{ query: string; location: string; page: number }> = [];
   const visits: string[] = [];
   const assessed: string[] = [];
+  const angles: Array<string | null> = [];
   const deps: DiscoverDeps = {
     db: prisma,
     now: () => new Date(),
@@ -128,8 +129,9 @@ function fakes(world: World) {
       return html === undefined ? { ok: false, reason: "unreachable" } : { ok: true, finalHost: new URL(u).hostname, pages: [{ url: u, html }] };
     }) as unknown as DiscoverDeps["visit"],
     ai: {
-      assessProspect: async (ctx: { candidate: { url: string } }) => {
+      assessProspect: async (ctx: { candidate: { url: string }; angle?: { name: string } }) => {
         assessed.push(ctx.candidate.url);
+        angles.push(ctx.angle?.name ?? null);
         await world.onAssess?.();
         const a = world.fit?.[ctx.candidate.url];
         if (!a) throw new Error(`no fake assessment for ${ctx.candidate.url}`);
@@ -137,7 +139,7 @@ function fakes(world: World) {
       }
     } as unknown as DiscoverDeps["ai"]
   };
-  return { deps, searches, visits, assessed };
+  return { deps, searches, visits, assessed, angles };
 }
 
 function hit(domain: string): SearchHit {
@@ -866,4 +868,60 @@ test("claimDueSite: 101 enabled sites in a workspace without quota do not hide a
   } finally {
     await prisma.workspace.delete({ where: { id: starved } });
   }
+});
+
+async function angleRow(siteProjectId: string, name: string, position: number, archivedAt: Date | null = null) {
+  return prisma.prospectAngle.create({ data: { siteProjectId, name, guidance: `${name} guidance`, position, archivedAt } });
+}
+
+test("new drafts rotate through the active angles A, B, A", { skip }, async () => {
+  const ws = await workspace();
+  const s = await site(ws, { dailyLimit: 3 });
+  const a = await angleRow(s, "Angle A", 0);
+  const b = await angleRow(s, "Angle B", 1);
+  const doms = [d("r1"), d("r2"), d("r3")];
+  const { deps, angles } = fakes({
+    hits: (_q, page) => (page === 1 ? doms.map(hit) : []),
+    pages: Object.fromEntries(doms.map((x) => [`https://${x}/`, `<p>info@${x}</p>`])),
+    fit: Object.fromEntries(doms.map((x) => [`https://${x}/`, assessment(80)]))
+  });
+
+  const result = await discover.runProspectingForSite(await claimOf(s), deps);
+  assert.equal(result.drafted, 3);
+  assert.deepEqual(angles, ["Angle A", "Angle B", "Angle A"]);
+  const rows = await prisma.prospect.findMany({ where: { siteProjectId: s, status: "NEW" }, orderBy: { countedAt: "asc" } });
+  assert.deepEqual(rows.map((r) => r.angleId), [a.id, b.id, a.id]);
+});
+
+test("a site without angles drafts with no angle", { skip }, async () => {
+  const ws = await workspace();
+  const s = await site(ws);
+  const dom = d("noangle");
+  const { deps, angles } = fakes({
+    hits: (_q, page) => (page === 1 ? [hit(dom)] : []),
+    pages: { [`https://${dom}/`]: `<p>info@${dom}</p>` },
+    fit: { [`https://${dom}/`]: assessment(80) }
+  });
+  await discover.runProspectingForSite(await claimOf(s), deps);
+  assert.deepEqual(angles, [null]);
+  const row = await prisma.prospect.findUniqueOrThrow({ where: { siteProjectId_domain: { siteProjectId: s, domain: dom } } });
+  assert.equal(row.status, "NEW");
+  assert.equal(row.angleId, null);
+});
+
+test("an archived angle is never chosen", { skip }, async () => {
+  const ws = await workspace();
+  const s = await site(ws, { dailyLimit: 2 });
+  await angleRow(s, "Old", 0, new Date());
+  const live = await angleRow(s, "Live", 1);
+  const doms = [d("ar1"), d("ar2")];
+  const { deps, angles } = fakes({
+    hits: (_q, page) => (page === 1 ? doms.map(hit) : []),
+    pages: Object.fromEntries(doms.map((x) => [`https://${x}/`, `<p>info@${x}</p>`])),
+    fit: Object.fromEntries(doms.map((x) => [`https://${x}/`, assessment(80)]))
+  });
+  await discover.runProspectingForSite(await claimOf(s), deps);
+  assert.deepEqual(angles, ["Live", "Live"]);
+  const rows = await prisma.prospect.findMany({ where: { siteProjectId: s, status: "NEW" } });
+  assert.deepEqual(rows.map((r) => r.angleId), [live.id, live.id]);
 });

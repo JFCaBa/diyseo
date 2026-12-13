@@ -1,4 +1,4 @@
-import { isVerifiableHost } from "@/lib/install-methods/site-host";
+import { isVerifiableHost } from "@/lib/net/host";
 import { fetchOnce } from "@/lib/net/safe-fetch";
 import { registrableDomain } from "@/lib/prospects/domain";
 import { contactLinks } from "@/lib/prospects/extract";

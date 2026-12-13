@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 
 import { prisma } from "@/lib/prisma";
-import { getBlogStrings, resolveBlogLocale } from "@/lib/public-blog-i18n";
+import { unsubscribePageLocale } from "@/lib/prospects/unsubscribe";
+import { getBlogStrings } from "@/lib/public-blog-i18n";
 
 import { UnsubscribeButton } from "./unsubscribe-button";
 
@@ -24,10 +25,14 @@ export default async function UnsubscribePage({ params }: UnsubscribePageProps) 
     token.length <= 100
       ? await prisma.prospect.findUnique({
           where: { unsubscribeToken: token },
-          select: { siteProject: { select: { brandProfile: { select: { contentLanguage: true } } } } }
+          select: {
+            siteProject: {
+              select: { prospectProfile: { select: { language: true } }, brandProfile: { select: { contentLanguage: true } } }
+            }
+          }
         })
       : null;
-  const locale = resolveBlogLocale(prospect?.siteProject.brandProfile?.contentLanguage);
+  const locale = unsubscribePageLocale(prospect?.siteProject);
   const strings = getBlogStrings(locale);
 
   return (

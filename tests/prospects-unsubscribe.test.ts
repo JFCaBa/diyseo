@@ -92,3 +92,12 @@ test("unsubscribe page copy exists in every blog locale and names nothing but 't
     }
   }
 });
+
+test("the /u/[token] page language follows the prospecting profile, then the Brand DNA", async () => {
+  const { unsubscribePageLocale } = await import("@/lib/prospects/unsubscribe");
+  assert.equal(unsubscribePageLocale({ prospectProfile: { language: "fr" }, brandProfile: { contentLanguage: "es" } }), "fr");
+  assert.equal(unsubscribePageLocale({ prospectProfile: { language: "" }, brandProfile: { contentLanguage: "pt-BR" } }), "pt");
+  assert.equal(unsubscribePageLocale({ prospectProfile: null, brandProfile: { contentLanguage: "es" } }), "es");
+  assert.equal(unsubscribePageLocale(null), "en");
+  assert.match(readFileSync("app/u/[token]/page.tsx", "utf8"), /unsubscribePageLocale\(prospect\?\.siteProject\)/);
+});

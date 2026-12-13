@@ -40,7 +40,13 @@ export default async function ProspectsReportPage({ params }: ProspectsReportPag
     prisma.prospect.count({ where: { ...scope, sentAt: { gte: since } } }),
     prisma.prospect.count({ where: { ...scope, repliedAt: { gte: since } } }),
     prisma.prospect.count({ where: { ...scope, unsubscribedAt: { gte: since } } }),
-    prisma.prospect.findMany({ where: { ...scope, repliedAt: { gte: since } }, select: { signals: true }, take: 500 })
+    prisma.prospect.findMany({
+      where: { ...scope, repliedAt: { gte: since } },
+      select: { signals: true },
+      // The newest 500 replies, in a stable order.
+      orderBy: [{ repliedAt: "desc" }, { id: "desc" }],
+      take: 500
+    })
   ]);
   const top = topMatchedSignals(repliedSignals.map((p) => p.signals));
 

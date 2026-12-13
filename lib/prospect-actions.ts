@@ -10,8 +10,7 @@ import { getLocalizeMessage, getT } from "@/lib/i18n/server";
 import { prisma } from "@/lib/prisma";
 import { claimProspectSend, finishProspectSend, reopenProspect, resolveUnknownProspect, type ClaimRefusal } from "@/lib/prospects/claim";
 import { parseProspectCsv, queueCsvRows } from "@/lib/prospects/csv";
-import { loadCandidateContext, siteScoringCeiling } from "@/lib/prospects/discover";
-import { pageText } from "@/lib/prospects/extract";
+import { buildAssessmentContext, loadCandidateContext, siteScoringCeiling } from "@/lib/prospects/discover";
 import { footerLang } from "@/lib/prospects/footer";
 import { buildOutgoingMail, isAbsoluteAppOrigin } from "@/lib/prospects/outgoing";
 import { prospectingIncluded, reserveScoring } from "@/lib/prospects/quota";
@@ -194,6 +193,7 @@ export async function saveMailConnectionAction(formData: FormData): Promise<Pros
   if (!parsed.success) return parseFailure(parsed.error.issues);
   const { siteId, password, ...settings } = parsed.data;
   if (!(await findSiteInWorkspace(siteId, owner.workspaceId))) return fail(NOT_FOUND);
+  if (!(await prospectingIncluded(owner.workspaceId))) return fail(PLAN_REQUIRED);
 
   const existing = await prisma.siteMailConnection.findUnique({ where: { siteProjectId: siteId } });
   if (!existing && !password) return fail(PASSWORD_REQUIRED);
@@ -240,6 +240,7 @@ export async function testMailConnectionAction(formData: FormData): Promise<Pros
   if (!parsed.success) return fail(NOT_FOUND);
   const { siteId } = parsed.data;
   if (!(await findSiteInWorkspace(siteId, owner.workspaceId))) return fail(NOT_FOUND);
+  if (!(await prospectingIncluded(owner.workspaceId))) return fail(PLAN_REQUIRED);
 
   const connection = await prisma.siteMailConnection.findUnique({ where: { siteProjectId: siteId } });
   if (!connection) return fail(NO_MAIL_CONNECTION);
@@ -358,6 +359,7 @@ export async function saveProspectDraftAction(formData: FormData): Promise<Prosp
   if (!parsed.success) return parseFailure(parsed.error.issues);
   const { siteId, prospectId, subject, body } = parsed.data;
   if (!(await findSiteInWorkspace(siteId, member.workspaceId))) return fail(NOT_FOUND);
+  if (!(await prospectingIncluded(member.workspaceId))) return fail(PLAN_REQUIRED);
 
   const { count } = await prisma.prospect.updateMany({
     where: { id: prospectId, siteProjectId: siteId, workspaceId: member.workspaceId, status: { in: ["NEW", "FAILED"] } },
@@ -392,6 +394,7 @@ export async function reopenProspectAction(formData: FormData): Promise<Prospect
   if (!parsed.success) return fail(NOT_FOUND);
   const { siteId, prospectId } = parsed.data;
   if (!(await findSiteInWorkspace(siteId, member.workspaceId))) return fail(NOT_FOUND);
+  if (!(await prospectingIncluded(member.workspaceId))) return fail(PLAN_REQUIRED);
 
   const result = await reopenProspect({ prospectId, siteProjectId: siteId, workspaceId: member.workspaceId }, new Date());
   if (result === "too_soon") return fail(RECENTLY_CONTACTED);
@@ -432,24 +435,9 @@ export async function regenerateProspectDraftAction(formData: FormData): Promise
   if (!reserved) return fail(SCORING_LIMIT);
   let assessment;
   try {
-    assessment = await getAIGenerationService().assessProspect({
-      profile: {
-        offer: profile.offer,
-        target: profile.target,
-        fitSignals: profile.fitSignals,
-        exclusionSignals: profile.exclusionSignals,
-        messageGuidance: profile.messageGuidance,
-        links: profile.links,
-        language: profile.language
-      },
-      brand: ctx.brand,
-      candidate: {
-        url: prospect.websiteUrl,
-        pagesText: visit.pages.map((page) => `${page.url}\n${pageText(page.html)}`).join("\n\n"),
-        email: prospect.email,
-        emailKind: prospect.emailKind ?? ""
-      }
-    });
+    assessment = await getAIGenerationService().assessProspect(
+      buildAssessmentContext(ctx, { url: prospect.websiteUrl, pages: visit.pages, email: prospect.email, emailKind: prospect.emailKind ?? "" })
+    );
   } catch (error) {
     console.error("prospect_rewrite_failed", { message: error instanceof Error ? error.message.slice(0, 200) : "unknown" });
     return fail(REWRITE_FAILED);
@@ -476,6 +464,7 @@ export async function sendProspectAction(formData: FormData): Promise<ProspectAc
   if (!parsed.success) return parseFailure(parsed.error.issues);
   const { siteId, prospectId, subject, body } = parsed.data;
   if (!(await findSiteInWorkspace(siteId, member.workspaceId))) return fail(NOT_FOUND);
+  if (!(await prospectingIncluded(member.workspaceId))) return fail(PLAN_REQUIRED);
 
   const appOrigin = getAppOrigin();
   if (!isAbsoluteAppOrigin(appOrigin)) return fail(APP_URL_MISSING);
@@ -552,6 +541,7 @@ export async function markProspectSentManuallyAction(formData: FormData): Promis
   if (!parsed.success) return parseFailure(parsed.error.issues);
   const { siteId, prospectId, subject, body } = parsed.data;
   if (!(await findSiteInWorkspace(siteId, member.workspaceId))) return fail(NOT_FOUND);
+  if (!(await prospectingIncluded(member.workspaceId))) return fail(PLAN_REQUIRED);
 
   const profile = await prisma.prospectProfile.findUnique({ where: { siteProjectId: siteId }, select: { acknowledgedAt: true } });
   if (!profile?.acknowledgedAt) return fail(PROFILE_REQUIRED);

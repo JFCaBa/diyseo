@@ -574,6 +574,31 @@ test("recently emailed QUEUED rows do not take the daily window from a newer QUE
   assert.equal(await statusOf(s, old2), "QUEUED");
 });
 
+test("QUEUED rows past the first dailyLimit are still worked through until the drafts are made", { skip }, async () => {
+  const ws = await workspace();
+  const s = await site(ws, { dailyLimit: 2 });
+  const domains = [1, 2, 3, 4, 5].map((i) => d(`q${i}`));
+  for (const [i, domain] of domains.entries()) {
+    await prospect(s, ws, domain, { status: "QUEUED", source: "CSV", createdAt: new Date(Date.now() - (10 - i) * 1000) });
+  }
+  const [, , , fourth, fifth] = domains;
+  // The first three have no reachable page (no email); the 4th and 5th are drafted.
+  const { deps, searches, visits } = fakes({
+    hits: (_q, page) => (page === 1 ? [hit(d("web"))] : []),
+    pages: { [`https://${fourth}`]: `<p>info@${fourth}</p>`, [`https://${fifth}`]: `<p>info@${fifth}</p>` },
+    fit: { [`https://${fourth}`]: assessment(80), [`https://${fifth}`]: assessment(80) }
+  });
+
+  const result = await discover.runProspectingForSite(s, deps);
+  assert.equal(result.drafted, 2);
+  assert.equal(result.noEmail, 3);
+  assert.equal(result.stoppedBy, "daily");
+  assert.deepEqual(searches, []);
+  assert.deepEqual(visits, domains.map((domain) => `https://${domain}`));
+  assert.equal(await statusOf(s, fourth), "NEW");
+  assert.equal(await statusOf(s, fifth), "NEW");
+});
+
 test("claimDueSite: two concurrent claims, one gets the site; leased or unacknowledged sites are not due", { skip }, async () => {
   const ws = await workspace();
   const due = await site(ws, { runLeaseUntil: null });

@@ -3,7 +3,7 @@ import http from "node:http";
 import https from "node:https";
 import net from "node:net";
 
-import { isVerifiableHost } from "@/lib/install-methods/site-host";
+import { isVerifiableHost } from "@/lib/net/host";
 
 /**
  * Outbound HTTP(S) to hosts the server does not control (proxy verification,

@@ -39,3 +39,8 @@ test("server code can opt out of the placeholder domain", () => {
   assert.equal(formatSiteHost("", ""), "");
   assert.equal(isVerifiableHost(formatSiteHost(null, "")), false);
 });
+
+test("isVerifiableHost lives in lib/net and is re-exported from site-host", async () => {
+  const net = await import("@/lib/net/host");
+  assert.equal(net.isVerifiableHost, isVerifiableHost);
+});

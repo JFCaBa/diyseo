@@ -209,3 +209,50 @@ test("testMailConnectionAction reports settings that changed during the test ins
   assert.match(body, /const \{ count \} = await prisma\.siteMailConnection\.updateMany\(/);
   assert.match(body, /if \(count === 0\) return fail\(MAIL_SETTINGS_CHANGED\);/);
 });
+
+test("the plan check guards drafting and sending, but not what must keep working after a downgrade", async () => {
+  const planCheck = /if \(!\(await prospectingIncluded\((member|owner)\.workspaceId\)\)\) return fail\(PLAN_REQUIRED\);/;
+  for (const name of [
+    "sendProspectAction",
+    "markProspectSentManuallyAction",
+    "reopenProspectAction",
+    "saveProspectDraftAction",
+    "saveMailConnectionAction",
+    "testMailConnectionAction",
+    "regenerateProspectDraftAction",
+    "importProspectsCsvAction"
+  ]) {
+    assert.match(await actionSource(name), planCheck, name);
+  }
+  for (const name of [
+    "resolveUnknownProspectAction",
+    "discardProspectAction",
+    "markProspectRepliedAction",
+    "disconnectMailAction",
+    "addSuppressionAction",
+    "importSuppressionsAction"
+  ]) {
+    assert.doesNotMatch(await actionSource(name), /prospectingIncluded/, name);
+  }
+});
+
+test("discovery and rewrites build the AI context with the same helper", async () => {
+  const body = await actionSource("regenerateProspectDraftAction");
+  assert.match(body, /assessProspect\(\s*buildAssessmentContext\(ctx,/);
+  const { readFileSync } = await import("node:fs");
+  assert.match(readFileSync("lib/prospects/discover.ts", "utf8"), /deps\.ai\.assessProspect\(\s*buildAssessmentContext\(ctx,/);
+});
+
+test("buildAssessmentContext copies the profile fields and turns pages into text", async () => {
+  const { buildAssessmentContext } = await import("@/lib/prospects/discover");
+  const profile = {
+    offer: "o", target: "t", fitSignals: "f", exclusionSignals: "e", messageGuidance: "m", links: ["https://x.example"], language: "es"
+  } as unknown as Parameters<typeof buildAssessmentContext>[0]["profile"];
+  const ctx = buildAssessmentContext(
+    { profile, brand: { siteName: "S" } as Parameters<typeof buildAssessmentContext>[0]["brand"] },
+    { url: "https://c.example", pages: [{ url: "https://c.example/", html: "<p>Hola</p>" }], email: "info@c.example", emailKind: "own-domain-role" }
+  );
+  assert.deepEqual(ctx.profile, { offer: "o", target: "t", fitSignals: "f", exclusionSignals: "e", messageGuidance: "m", links: ["https://x.example"], language: "es" });
+  assert.equal(ctx.candidate.email, "info@c.example");
+  assert.match(ctx.candidate.pagesText, /^https:\/\/c\.example\/\n.*Hola/);
+});

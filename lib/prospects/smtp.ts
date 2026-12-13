@@ -10,7 +10,7 @@
 import { Readable } from "node:stream";
 
 import { en } from "@/lib/i18n/messages/en";
-import { isVerifiableHost } from "@/lib/install-methods/site-host";
+import { isVerifiableHost } from "@/lib/net/host";
 import { isPublicAddress } from "@/lib/net/safe-fetch";
 
 export type SmtpSettings = {

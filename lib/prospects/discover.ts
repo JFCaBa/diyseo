@@ -127,6 +127,32 @@ export async function loadCandidateContext(siteId: string, db: PrismaClient): Pr
   };
 }
 
+/** What the AI sees about a candidate: the site's prospecting profile and Brand DNA, and the candidate's pages as text. */
+export function buildAssessmentContext(
+  ctx: Pick<CandidateContext, "profile" | "brand">,
+  candidate: { url: string; pages: Array<{ url: string; html: string }>; email: string; emailKind: string }
+): ProspectAssessmentContext {
+  const { profile } = ctx;
+  return {
+    profile: {
+      offer: profile.offer,
+      target: profile.target,
+      fitSignals: profile.fitSignals,
+      exclusionSignals: profile.exclusionSignals,
+      messageGuidance: profile.messageGuidance,
+      links: profile.links,
+      language: profile.language
+    },
+    brand: ctx.brand,
+    candidate: {
+      url: candidate.url,
+      pagesText: candidate.pages.map((page) => `${page.url}\n${pageText(page.html)}`).join("\n\n"),
+      email: candidate.email,
+      emailKind: candidate.emailKind
+    }
+  };
+}
+
 /**
  * The per-candidate body of a discovery run, also used by CSV import. Every cost is guarded before it is spent:
  * quota first, then dedupe and domain suppression before the visit, email suppression before the AI, and a
@@ -230,27 +256,11 @@ export async function processCandidate(hit: CandidateInput, ctx: CandidateContex
     return "scoring";
   }
 
-  const { profile } = ctx;
   let assessment: Awaited<ReturnType<DiscoverDeps["ai"]["assessProspect"]>>;
   try {
-    assessment = await deps.ai.assessProspect({
-      profile: {
-        offer: profile.offer,
-        target: profile.target,
-        fitSignals: profile.fitSignals,
-        exclusionSignals: profile.exclusionSignals,
-        messageGuidance: profile.messageGuidance,
-        links: profile.links,
-        language: profile.language
-      },
-      brand: ctx.brand,
-      candidate: {
-        url: hit.url,
-        pagesText: visit.pages.map((page) => `${page.url}\n${pageText(page.html)}`).join("\n\n"),
-        email: best.email,
-        emailKind: best.kind
-      }
-    });
+    assessment = await deps.ai.assessProspect(
+      buildAssessmentContext(ctx, { url: hit.url, pages: visit.pages, email: best.email, emailKind: best.kind })
+    );
   } catch (error) {
     // A provider or schema failure sets this candidate aside for good (its scoring is spent); the run goes on.
     console.error("prospect_assessment_failed", {
@@ -428,17 +438,26 @@ export async function runProspectingForSite(siteId: string, deps: DiscoverDeps):
       distinct: ["domain"],
       select: { domain: true }
     });
-    const queuedRows = await db.prospect.findMany({
-      where: { siteProjectId: siteId, status: "QUEUED", domain: { notIn: recentlyEmailed.map((row) => row.domain) } },
-      orderBy: { createdAt: "asc" },
-      take: dailyLimit,
-      select: { name: true, websiteUrl: true }
-    });
-    for (const row of queuedRows) {
-      if (pastDeadline()) return result;
-      result.found++;
-      const outcome = await processCandidate({ name: row.name, url: row.websiteUrl, source: "csv" }, ctx, runDeps);
-      if (await tally(outcome, row.websiteUrl)) return result;
+    // Oldest first, page by page, until the day's drafts are made or the run stops; at most as many rows as the
+    // site may score today, so rows without an email cannot hold back the ones after them.
+    const excludedDomains = recentlyEmailed.map((row) => row.domain);
+    const maxQueued = dailyLimit * SCORING_FACTOR;
+    const seenQueued: string[] = [];
+    while (seenQueued.length < maxQueued) {
+      const queuedRows = await db.prospect.findMany({
+        where: { siteProjectId: siteId, status: "QUEUED", domain: { notIn: excludedDomains }, id: { notIn: seenQueued } },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        take: Math.min(dailyLimit, maxQueued - seenQueued.length),
+        select: { id: true, name: true, websiteUrl: true }
+      });
+      if (queuedRows.length === 0) break;
+      for (const row of queuedRows) {
+        seenQueued.push(row.id);
+        if (pastDeadline()) return result;
+        result.found++;
+        const outcome = await processCandidate({ name: row.name, url: row.websiteUrl, source: "csv" }, ctx, runDeps);
+        if (await tally(outcome, row.websiteUrl)) return result;
+      }
     }
 
     // Already ran today: this run was only for CSV rows queued since, so no search is bought.

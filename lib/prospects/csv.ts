@@ -86,7 +86,7 @@ const isBlank = (record: string[]) => record.every((cell) => cell.trim() === "")
  * column, separated by `,` or `;`. Rows whose website is missing or not a usable http(s) site count as errors.
  */
 export function parseProspectCsv(text: string): { rows: CsvProspectRow[]; errors: number } {
-  const clean = text.replace(/^﻿/, "");
+  const clean = text.replace(/^\uFEFF/, "");
   const all = records(clean, detectSeparator(clean)).filter((record) => !isBlank(record));
   if (all.length === 0) return { rows: [], errors: 0 };
 

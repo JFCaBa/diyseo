@@ -4,6 +4,8 @@
 // well-formed or malformed token gets the same 200, so the endpoint never
 // tells whether a token exists.
 
+import { resolveBlogLocale, type BlogLocale } from "@/lib/public-blog-i18n";
+
 export type UnsubscribeDeps = {
   addUnsubscribe: (token: string) => Promise<"done" | "not_found">;
   logError?: (event: string, data: Record<string, unknown>) => void;
@@ -27,4 +29,11 @@ export async function handleUnsubscribePost(token: string, deps: UnsubscribeDeps
 /** GET never unsubscribes (link scanners prefetch URLs). */
 export function handleUnsubscribeGet(): Response {
   return new Response(null, { status: 405, headers: { ...HEADERS, allow: "POST" } });
+}
+
+/** The /u/[token] page language: the language the email was written in (prospecting profile), else the site's content language. */
+export function unsubscribePageLocale(
+  site: { prospectProfile?: { language: string | null } | null; brandProfile?: { contentLanguage: string | null } | null } | null | undefined
+): BlogLocale {
+  return resolveBlogLocale(site?.prospectProfile?.language || site?.brandProfile?.contentLanguage);
 }

@@ -469,3 +469,103 @@ test("claimDueSite: two concurrent claims, one gets the site; leased or unacknow
   await prospect(ranToday, ws, d("queued"), { status: "QUEUED", source: "CSV" });
   assert.equal(await discover.claimDueSite(new Date()), ranToday);
 });
+
+test("a run stops cleanly with stoppedBy deadline once RUN_DEADLINE_MS has passed", { skip }, async () => {
+  const ws = await workspace();
+  const s = await site(ws);
+  const late = d("late");
+  let clock = Date.now();
+  const world = fakes({
+    hits: () => {
+      clock += 5 * 60_000; // the search itself outlasts the 4-minute deadline
+      return [hit(late)];
+    },
+    pages: { [`https://${late}/`]: `<p>info@${late}</p>` },
+    fit: { [`https://${late}/`]: assessment(90) }
+  });
+  world.deps.now = () => new Date(clock);
+  const result = await discover.runProspectingForSite(s, world.deps);
+  assert.equal(result.stoppedBy, "deadline");
+  assert.equal(world.searches.length, 1);
+  assert.deepEqual(world.visits, []);
+  const profile = await prisma.prospectProfile.findUniqueOrThrow({ where: { siteProjectId: s } });
+  assert.equal(profile.runLeaseUntil, null);
+});
+
+test("a run that lost its lease leaves the new holder's lease alone", { skip }, async () => {
+  const ws = await workspace();
+  const s = await site(ws);
+  const otherLease = new Date(Date.now() + 2 * DAY);
+  const { deps } = fakes({
+    hits: () => [],
+    pages: {}
+  });
+  const search = deps.search;
+  deps.search = (async (...args: Parameters<typeof search>) => {
+    await prisma.prospectProfile.update({ where: { siteProjectId: s }, data: { runLeaseUntil: otherLease } });
+    return search(...args);
+  }) as typeof search;
+  await discover.runProspectingForSite(s, deps);
+  const profile = await prisma.prospectProfile.findUniqueOrThrow({ where: { siteProjectId: s } });
+  assert.equal(profile.runLeaseUntil?.getTime(), otherLease.getTime());
+  assert.equal(profile.lastRunAt, null);
+});
+
+test("re-run the same day for fresh CSV rows: QUEUED rows are processed, no search is bought", { skip }, async () => {
+  const ws = await workspace();
+  const s = await site(ws, { lastRunAt: new Date() });
+  const csv = d("csv");
+  await prospect(s, ws, csv, { status: "QUEUED", source: "CSV" });
+  const { deps, searches } = fakes({
+    hits: () => [hit(d("never"))],
+    pages: { [`https://${csv}`]: `<p>info@${csv}</p>` },
+    fit: { [`https://${csv}`]: assessment(85) }
+  });
+  const result = await discover.runProspectingForSite(s, deps);
+  assert.equal(result.drafted, 1);
+  assert.equal(searches.length, 0);
+});
+
+test("a CSV candidate without a QUEUED row is stored with source CSV", { skip }, async () => {
+  const ws = await workspace();
+  const s = await site(ws);
+  const csv = d("csvnew");
+  const { deps } = fakes({});
+  const outcome = await discover.processCandidate({ url: `https://${csv}`, source: "csv" }, (await discover.loadCandidateContext(s, prisma))!, deps);
+  assert.equal(outcome, "no_email");
+  const row = await prisma.prospect.findUniqueOrThrow({ where: { siteProjectId_domain: { siteProjectId: s, domain: csv } } });
+  assert.equal(row.source, "CSV");
+});
+
+test("claimDueSite: 101 enabled sites in a workspace without quota do not hide a due site", { skip }, async () => {
+  const starved = await workspace("STARTER");
+  const ids = Array.from({ length: 101 }, (_, i) => `pd_s_starved_${tag}_${i}`);
+  await prisma.siteProject.createMany({ data: ids.map((id) => ({ id, workspaceId: starved, name: id, domain: `https://${id}.example` })) });
+  await prisma.prospectProfile.createMany({
+    data: ids.map((siteProjectId) => ({
+      siteProjectId,
+      enabled: true,
+      offer: "o",
+      target: "t",
+      locations: [],
+      language: "es",
+      fitSignals: "",
+      exclusionSignals: "",
+      excludedDomains: [],
+      messageGuidance: "",
+      links: [],
+      queries: [],
+      signature: "s",
+      acknowledgedAt: new Date()
+    }))
+  });
+  const ws = await workspace();
+  const good = await site(ws, { runLeaseUntil: null, lastRunAt: new Date(Date.now() - DAY - 60_000) });
+
+  try {
+    assert.equal(await discover.hasDueSite(new Date()), true);
+    assert.equal(await discover.claimDueSite(new Date()), good);
+  } finally {
+    await prisma.workspace.delete({ where: { id: starved } });
+  }
+});

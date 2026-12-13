@@ -11,6 +11,7 @@ import { assertProspectQuota, prospectAllowance, reserveScoring } from "@/lib/pr
 import {
   MAX_DAILY_LIMIT,
   RESEND_AFTER_DAYS,
+  RUN_DEADLINE_MS,
   RUN_LEASE_MS,
   SCORING_FACTOR,
   passesFit,
@@ -47,13 +48,13 @@ export type RunResult = {
   scored: number;
   drafted: number;
   noEmail: number;
-  stoppedBy?: "quota" | "daily" | "scoring";
+  stoppedBy?: "quota" | "daily" | "scoring" | "deadline";
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_PAGE = 5;
 const SEEN_RATIO_TO_ADVANCE = 0.8;
-const DUE_SCAN_LIMIT = 100;
+const DUE_SCAN_PAGE = 100;
 
 export function defaultDiscoverDeps(): DiscoverDeps {
   return {
@@ -169,7 +170,7 @@ export async function processCandidate(hit: CandidateInput, ctx: CandidateContex
           domain,
           websiteUrl: hit.url,
           name: hit.name?.trim() || domain,
-          source: "SEARCH",
+          source: hit.source === "csv" ? "CSV" : "SEARCH",
           query: hit.source === "csv" ? null : hit.query,
           status: "NO_EMAIL",
           unsubscribeToken: newUnsubscribeToken()
@@ -297,30 +298,35 @@ function parseCursor(value: Prisma.JsonValue | null): SearchCursor {
 
 /**
  * One site's daily run: QUEUED CSV rows first, then queries x locations round-robin, each pair asking for the page in
- * `searchCursor`. Stops at the day's draft budget, when the quota or the scoring ceiling runs out, or after
- * `dailyLimit * 2` search calls. Always records `lastRunAt` and frees the lease.
+ * `searchCursor`. Stops at the day's draft budget, when the quota or the scoring ceiling runs out, after
+ * `dailyLimit * 2` search calls, or once RUN_DEADLINE_MS has passed. Records `lastRunAt` and frees the lease, but only
+ * while it still holds the lease it was claimed with.
  */
 export async function runProspectingForSite(siteId: string, deps: DiscoverDeps): Promise<RunResult> {
   const { db } = deps;
   const now = deps.now();
+  const deadline = now.getTime() + RUN_DEADLINE_MS;
   const result: RunResult = { found: 0, scored: 0, drafted: 0, noEmail: 0 };
 
-  const ctx = await loadCandidateContext(siteId, db);
-  if (!ctx) return result;
-  const { profile } = ctx;
-  const cursor = parseCursor(profile.searchCursor);
-  let cursorChanged = false;
+  // The lease claimDueSite set for this run; the final write only applies while it is still ours.
+  const leased = await db.prospectProfile.findUnique({ where: { siteProjectId: siteId }, select: { runLeaseUntil: true } });
+  if (!leased) return result;
+  let cursor: SearchCursor | null = null;
 
   try {
+    const ctx = await loadCandidateContext(siteId, db);
+    if (!ctx) return result;
+    const { profile } = ctx;
     if (!profile.enabled || !profile.acknowledgedAt) return result;
     if (!(await hasProspectQuota(ctx.workspaceId, now))) {
       result.stoppedBy = "quota";
       return result;
     }
 
+    const dayStart = dayStartUtc(now);
     const dailyLimit = clampDailyLimit(profile.dailyLimit);
     // Drafts already made today (an earlier run, e.g. for a later CSV import) use up the same daily budget.
-    const draftedToday = await db.prospect.count({ where: { siteProjectId: siteId, countedAt: { gte: dayStartUtc(now) } } });
+    const draftedToday = await db.prospect.count({ where: { siteProjectId: siteId, countedAt: { gte: dayStart } } });
     const budget = dailyLimit - draftedToday;
     if (budget <= 0) {
       result.stoppedBy = "daily";
@@ -335,6 +341,13 @@ export async function runProspectingForSite(siteId: string, deps: DiscoverDeps):
           return deps.ai.assessProspect(assessCtx);
         }
       }
+    };
+
+    /** True (and stoppedBy "deadline") once the run is out of time. */
+    const pastDeadline = (): boolean => {
+      if (deps.now().getTime() < deadline) return false;
+      result.stoppedBy = "deadline";
+      return true;
     };
 
     /** Tallies an outcome; true when the run must stop. */
@@ -358,21 +371,28 @@ export async function runProspectingForSite(siteId: string, deps: DiscoverDeps):
       select: { name: true, websiteUrl: true }
     });
     for (const row of queuedRows) {
+      if (pastDeadline()) return result;
       result.found++;
       if (tally(await processCandidate({ name: row.name, url: row.websiteUrl, source: "csv" }, ctx, runDeps))) return result;
     }
 
+    // Already ran today: this run was only for CSV rows queued since, so no search is bought.
+    if (profile.lastRunAt && profile.lastRunAt >= dayStart) return result;
+
+    const runCursor = parseCursor(profile.searchCursor);
     const locations = profile.locations.length > 0 ? profile.locations : [""];
     const pairs = profile.queries.flatMap((query) => locations.map((location) => ({ query, location, key: `${query}|${location}` })));
     // Pages fetched within this run move on even when the stored cursor stays, so no page is bought twice per run.
-    const nextPage = new Map(pairs.map((pair) => [pair.key, cursor[pair.key] ?? 1]));
+    const nextPage = new Map(pairs.map((pair) => [pair.key, runCursor[pair.key] ?? 1]));
     let active = pairs;
+    // Counts searchCandidates calls; each one makes 2 Serper requests (web + places).
     const maxCalls = dailyLimit * 2;
     let calls = 0;
 
     while (active.length > 0 && calls < maxCalls) {
       for (const pair of active) {
         if (calls >= maxCalls) break;
+        if (pastDeadline()) return result;
         const page = nextPage.get(pair.key) ?? 1;
         calls++;
         const hits = await deps.search(pair.query, { location: pair.location, country: profile.country, language: profile.language, page });
@@ -381,11 +401,12 @@ export async function runProspectingForSite(siteId: string, deps: DiscoverDeps):
         const domains = [...new Set(hits.map((h) => registrableDomain(h.url)).filter((x): x is string => Boolean(x)))];
         const seen = domains.length > 0 ? await db.prospect.count({ where: { siteProjectId: siteId, domain: { in: domains } } }) : 0;
         const mostlySeen = domains.length === 0 || seen >= SEEN_RATIO_TO_ADVANCE * domains.length;
-        cursor[pair.key] = mostlySeen ? (page >= MAX_PAGE ? 1 : page + 1) : page;
-        cursorChanged = true;
+        runCursor[pair.key] = mostlySeen ? (page >= MAX_PAGE ? 1 : page + 1) : page;
+        cursor = runCursor;
         nextPage.set(pair.key, page + 1);
 
         for (const hit of hits) {
+          if (pastDeadline()) return result;
           if (tally(await processCandidate(hit, ctx, runDeps))) return result;
         }
       }
@@ -394,67 +415,75 @@ export async function runProspectingForSite(siteId: string, deps: DiscoverDeps):
 
     return result;
   } finally {
-    await db.prospectProfile.update({
-      where: { siteProjectId: siteId },
-      data: { lastRunAt: now, runLeaseUntil: null, ...(cursorChanged ? { searchCursor: cursor } : {}) }
+    await db.prospectProfile.updateMany({
+      where: { siteProjectId: siteId, runLeaseUntil: leased.runLeaseUntil },
+      data: { lastRunAt: now, runLeaseUntil: null, ...(cursor ? { searchCursor: cursor } : {}) }
     });
   }
 }
 
+type DueSite = { id: string; siteProjectId: string; lastRunAt: Date | null };
+
 /**
  * Enabled, acknowledged sites with quota left whose lease is free and that have not run today, or that got QUEUED
- * (CSV) rows after their last run. Oldest run first.
+ * (CSV) rows after their last run. Oldest run first. Pages through every candidate, so sites skipped for having no
+ * plan or quota left can never hide a due site behind them.
  */
-async function findDueSites(now: Date, max: number): Promise<Array<{ id: string; siteProjectId: string }>> {
+async function* dueSites(now: Date): AsyncGenerator<DueSite> {
   const dayStart = dayStartUtc(now);
-  const candidates = await prisma.prospectProfile.findMany({
-    where: {
-      enabled: true,
-      acknowledgedAt: { not: null },
-      AND: [
-        { OR: [{ runLeaseUntil: null }, { runLeaseUntil: { lt: now } }] },
-        {
-          OR: [
-            { lastRunAt: null },
-            { lastRunAt: { lt: dayStart } },
-            { siteProject: { prospects: { some: { status: "QUEUED" } } } }
-          ]
-        }
-      ]
-    },
-    orderBy: { lastRunAt: { sort: "asc", nulls: "first" } },
-    take: DUE_SCAN_LIMIT,
-    select: { id: true, siteProjectId: true, lastRunAt: true, siteProject: { select: { workspaceId: true } } }
-  });
-
   const quotaByWorkspace = new Map<string, boolean>();
-  const due: Array<{ id: string; siteProjectId: string }> = [];
-  for (const candidate of candidates) {
-    if (due.length >= max) break;
-    const { lastRunAt } = candidate;
-    if (lastRunAt && lastRunAt >= dayStart) {
-      // Ran today: due again only for CSV rows queued after that run (rows it left QUEUED wait for tomorrow).
-      const fresh = await prisma.prospect.count({
-        where: { siteProjectId: candidate.siteProjectId, status: "QUEUED", createdAt: { gt: lastRunAt } }
-      });
-      if (fresh === 0) continue;
+
+  for (let offset = 0; ; offset += DUE_SCAN_PAGE) {
+    const candidates = await prisma.prospectProfile.findMany({
+      where: {
+        enabled: true,
+        acknowledgedAt: { not: null },
+        AND: [
+          { OR: [{ runLeaseUntil: null }, { runLeaseUntil: { lt: now } }] },
+          {
+            OR: [
+              { lastRunAt: null },
+              { lastRunAt: { lt: dayStart } },
+              { siteProject: { prospects: { some: { status: "QUEUED" } } } }
+            ]
+          }
+        ]
+      },
+      orderBy: [{ lastRunAt: { sort: "asc", nulls: "first" } }, { id: "asc" }],
+      skip: offset,
+      take: DUE_SCAN_PAGE,
+      select: { id: true, siteProjectId: true, lastRunAt: true, siteProject: { select: { workspaceId: true } } }
+    });
+
+    for (const candidate of candidates) {
+      const { lastRunAt } = candidate;
+      if (lastRunAt && lastRunAt >= dayStart) {
+        // Ran today: due again only for CSV rows queued after that run (rows it left QUEUED wait for tomorrow).
+        const fresh = await prisma.prospect.count({
+          where: { siteProjectId: candidate.siteProjectId, status: "QUEUED", createdAt: { gt: lastRunAt } }
+        });
+        if (fresh === 0) continue;
+      }
+      const workspaceId = candidate.siteProject.workspaceId;
+      if (!quotaByWorkspace.has(workspaceId)) quotaByWorkspace.set(workspaceId, await hasProspectQuota(workspaceId, now));
+      if (!quotaByWorkspace.get(workspaceId)) continue;
+      yield { id: candidate.id, siteProjectId: candidate.siteProjectId, lastRunAt };
     }
-    const workspaceId = candidate.siteProject.workspaceId;
-    if (!quotaByWorkspace.has(workspaceId)) quotaByWorkspace.set(workspaceId, await hasProspectQuota(workspaceId, now));
-    if (!quotaByWorkspace.get(workspaceId)) continue;
-    due.push({ id: candidate.id, siteProjectId: candidate.siteProjectId });
+
+    if (candidates.length < DUE_SCAN_PAGE) return;
   }
-  return due;
 }
 
 /** Leases one due site for RUN_LEASE_MS through a conditional update; returns its id only if this call won it. */
 export async function claimDueSite(now: Date): Promise<string | null> {
-  for (const candidate of await findDueSites(now, DUE_SCAN_LIMIT)) {
+  for await (const candidate of dueSites(now)) {
     const { count } = await prisma.prospectProfile.updateMany({
       where: {
         id: candidate.id,
         enabled: true,
         acknowledgedAt: { not: null },
+        // Still due: no run finished since the scan read it (that run would have moved lastRunAt).
+        lastRunAt: candidate.lastRunAt,
         OR: [{ runLeaseUntil: null }, { runLeaseUntil: { lt: now } }]
       },
       data: { runLeaseUntil: new Date(now.getTime() + RUN_LEASE_MS) }
@@ -466,5 +495,6 @@ export async function claimDueSite(now: Date): Promise<string | null> {
 
 /** Whether another site is due now (the cron route's `more`). */
 export async function hasDueSite(now: Date): Promise<boolean> {
-  return (await findDueSites(now, 1)).length > 0;
+  for await (const _site of dueSites(now)) return true;
+  return false;
 }

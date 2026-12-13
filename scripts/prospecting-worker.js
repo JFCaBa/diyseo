@@ -3,6 +3,8 @@ const DEFAULT_PORT = "3000";
 const CRON_ROUTE = "/api/internal/cron/prospecting";
 // One site per request; a tick stops after this many even if more sites are due.
 const MAX_CALLS_PER_TICK = 50;
+// RUN_DEADLINE_MS (lib/prospects/rules.ts, 4 min) + 1 min for the candidate in progress when it passes.
+const REQUEST_TIMEOUT_MS = 5 * 60 * 1000;
 
 function parsePositiveInteger(value, fallback) {
   const parsed = Number.parseInt(value ?? "", 10);
@@ -38,13 +40,14 @@ if (!cronSecret) {
 const endpoint = `${baseUrl}${CRON_ROUTE}`;
 let running = false;
 
-/** One POST; returns whether another site is due. */
+/** One POST; returns whether another site is due ("unknown" when the call failed). */
 async function runOnce() {
   const response = await fetch(endpoint, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${cronSecret}`
-    }
+    },
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
   });
 
   const body = await response.text();
@@ -53,7 +56,7 @@ async function runOnce() {
     console.error(
       `[prospecting-worker] Request failed with ${response.status} ${response.statusText}: ${body.slice(0, 500)}`
     );
-    return false;
+    return "unknown";
   }
 
   console.log(`[prospecting-worker] Run succeeded: ${body.slice(0, 500)}`);
@@ -61,7 +64,7 @@ async function runOnce() {
   try {
     return JSON.parse(body).more === true;
   } catch {
-    return false;
+    return "unknown";
   }
 }
 
@@ -75,11 +78,16 @@ async function tick() {
 
   try {
     for (let call = 0; call < MAX_CALLS_PER_TICK; call++) {
-      if (!(await runOnce())) break;
+      // A failed or timed-out call does not end the tick: the next call claims the next due site.
+      let more = "unknown";
+      try {
+        more = await runOnce();
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        console.error(`[prospecting-worker] Request error: ${message}`);
+      }
+      if (more === false) break;
     }
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    console.error(`[prospecting-worker] Request error: ${message}`);
   } finally {
     running = false;
   }

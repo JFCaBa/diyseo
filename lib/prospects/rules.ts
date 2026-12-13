@@ -20,6 +20,8 @@ export const WORKSPACE_DAILY_SCORING = 150;
 export const SCORING_FACTOR = 3;
 export const UNKNOWN_AFTER_MS = 5 * 60_000;
 export const RUN_LEASE_MS = 15 * 60_000;
+/** A site run stops starting new searches and candidates after this; must stay below RUN_LEASE_MS and the worker's 5-minute request timeout. */
+export const RUN_DEADLINE_MS = 4 * 60_000;
 export const CSV_MAX_ROWS = 200;
 
 export type ProspectSignals = { matched: string[]; excluded: string[] };

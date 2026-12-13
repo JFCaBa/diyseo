@@ -2,6 +2,22 @@ import { registrableDomain } from "@/lib/prospects/domain";
 import { normalizeSearchCountry, normalizeSearchLanguage } from "@/lib/search-locale";
 import { serperPost, type SerperDeps } from "@/lib/serper";
 
+const TRACKING_PARAM = /^(utm_.+|srsltid|gclid|fbclid|msclkid|mc_cid|mc_eid)$/i;
+
+/** Removes ad and analytics parameters (Google adds `srsltid` to result links); anything else stays. */
+export function stripTrackingParams(url: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return url;
+  }
+  const tracking = [...parsed.searchParams.keys()].filter((key) => TRACKING_PARAM.test(key));
+  if (tracking.length === 0) return url;
+  for (const key of tracking) parsed.searchParams.delete(key);
+  return parsed.toString();
+}
+
 export type SearchHit = { name: string; url: string; source: "web" | "maps"; query: string };
 
 const BLOCKED_DOMAINS = new Set([
@@ -42,8 +58,9 @@ export async function searchCandidates(
 
   const seen = new Set<string>();
   const hits: SearchHit[] = [];
-  for (const hit of raw) {
-    if (!hit.url) continue;
+  for (const found of raw) {
+    if (!found.url) continue;
+    const hit = { ...found, url: stripTrackingParams(found.url) };
     const domain = registrableDomain(hit.url);
     if (!domain || isBlocked(domain) || seen.has(domain)) continue;
     seen.add(domain);

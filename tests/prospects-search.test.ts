@@ -77,3 +77,11 @@ test("serperPost aborts a request that hangs past its timeout", async () => {
   assert.ok(signals[1] instanceof AbortSignal);
   assert.equal(signals[2], undefined);
 });
+
+test("search hits drop tracking parameters (srsltid, utm_*, gclid, fbclid) and keep the rest of the URL", async () => {
+  const { stripTrackingParams } = await import("@/lib/prospects/search");
+  assert.equal(stripTrackingParams("https://academia-geopol.es/?srsltid=AY6E962"), "https://academia-geopol.es/");
+  assert.equal(stripTrackingParams("https://a.es/cursos?utm_source=g&id=4&gclid=x#top"), "https://a.es/cursos?id=4#top");
+  assert.equal(stripTrackingParams("https://a.es/?fbclid=1&utm_medium=x"), "https://a.es/");
+  assert.equal(stripTrackingParams("not a url"), "not a url");
+});

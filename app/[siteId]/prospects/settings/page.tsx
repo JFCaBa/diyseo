@@ -126,6 +126,11 @@ export default async function ProspectsSettingsPage({ params }: ProspectsSetting
     }
   });
   if (!site) return null;
+  const angleRows = await prisma.prospectAngle.findMany({
+    where: { siteProjectId: siteId, archivedAt: null, siteProject: { workspaceId } },
+    orderBy: { position: "asc" },
+    select: { id: true, name: true, guidance: true }
+  });
 
   const suppressionData = isOwner ? await loadSuppressions() : null;
 
@@ -136,6 +141,7 @@ export default async function ProspectsSettingsPage({ params }: ProspectsSetting
     fitSignals: profile?.fitSignals ?? "",
     exclusionSignals: profile?.exclusionSignals ?? "",
     messageGuidance: profile?.messageGuidance ?? "",
+    angles: angleRows,
     locations: (profile?.locations ?? []).join("\n"),
     links: (profile?.links ?? []).join("\n"),
     queries: (profile?.queries ?? []).join("\n"),

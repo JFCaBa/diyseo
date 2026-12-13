@@ -12,6 +12,7 @@ export type ProspectProfileValues = {
   fitSignals: string;
   exclusionSignals: string;
   messageGuidance: string;
+  angles: Array<{ id?: string; name: string; guidance: string }>;
   /** Lists are edited one entry per line. */
   locations: string;
   links: string;
@@ -38,7 +39,8 @@ const input = "mt-1 w-full rounded-2xl border border-line px-4 py-2 text-sm font
 const label = "text-sm font-medium text-ink";
 const hint = "mt-1 block text-xs font-normal text-slate-500";
 
-type TextField = Exclude<keyof ProspectProfileValues, "enabled">;
+type TextField = Exclude<keyof ProspectProfileValues, "enabled" | "angles">;
+const MAX_ANGLES = 3;
 
 export function ProspectProfileForm({ siteId, initial, acknowledgedAt }: Props) {
   const t = useT();
@@ -50,6 +52,12 @@ export function ProspectProfileForm({ siteId, initial, acknowledgedAt }: Props) 
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
   const set = (field: TextField) => (e: { target: { value: string } }) => setValues((v) => ({ ...v, [field]: e.target.value }));
+
+  const setAngle = (index: number, patch: { name?: string; guidance?: string }) =>
+    setValues((v) => ({ ...v, angles: v.angles.map((angle, i) => (i === index ? { ...angle, ...patch } : angle)) }));
+  const removeAngle = (index: number) => setValues((v) => ({ ...v, angles: v.angles.filter((_, i) => i !== index) }));
+  const addAngle = () =>
+    setValues((v) => (v.angles.length >= MAX_ANGLES ? v : { ...v, angles: [...v.angles, { name: "", guidance: "" }] }));
 
   const fillFromBrandDna = () =>
     startTransition(async () => {
@@ -89,7 +97,7 @@ export function ProspectProfileForm({ siteId, initial, acknowledgedAt }: Props) 
       fd.set("siteId", siteId);
       for (const [key, value] of Object.entries(values)) {
         if (key === "enabled") continue;
-        fd.set(key, String(value));
+        fd.set(key, key === "angles" ? JSON.stringify(values.angles) : String(value));
       }
       if (values.enabled) fd.set("enabled", "on");
       if (acknowledge) fd.set("acknowledge", "on");
@@ -165,6 +173,45 @@ export function ProspectProfileForm({ siteId, initial, acknowledgedAt }: Props) 
             <textarea value={values.excludedDomains} onChange={set("excludedDomains")} rows={3} className={input} />
             <span className={hint}>{t("prospects.profile.excludedDomainsHint")}</span>
           </label>
+        </div>
+
+        <div className="rounded-2xl border border-line p-4">
+          <p className={label}>{t("prospects.profile.anglesTitle")}</p>
+          <p className="mt-1 text-xs text-slate-500">{t("prospects.profile.anglesDescription")}</p>
+          <div className="mt-3 grid gap-3">
+            {values.angles.map((angle, index) => (
+              <div key={angle.id ?? `new-${index}`} className="grid gap-2 rounded-2xl border border-line p-3 md:grid-cols-[1fr_2fr_auto] md:items-start">
+                <input
+                  value={angle.name}
+                  onChange={(e) => setAngle(index, { name: e.target.value })}
+                  maxLength={60}
+                  required
+                  aria-label={t("prospects.profile.angleName")}
+                  placeholder={t("prospects.profile.angleName")}
+                  className={input}
+                />
+                <textarea
+                  value={angle.guidance}
+                  onChange={(e) => setAngle(index, { guidance: e.target.value })}
+                  maxLength={600}
+                  rows={2}
+                  required
+                  aria-label={t("prospects.profile.angleGuidance")}
+                  placeholder={t("prospects.profile.angleGuidance")}
+                  className={input}
+                />
+                <button type="button" className={secondary} onClick={() => removeAngle(index)}>
+                  {t("prospects.profile.angleRemove")}
+                </button>
+              </div>
+            ))}
+          </div>
+          {values.angles.length < MAX_ANGLES ? (
+            <button type="button" className={`${secondary} mt-3`} onClick={addAngle}>
+              {t("prospects.profile.angleAdd")}
+            </button>
+          ) : null}
+          <p className={hint}>{t("prospects.profile.anglesHint")}</p>
         </div>
 
         <div className="grid gap-4 md:grid-cols-3">

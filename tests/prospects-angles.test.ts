@@ -57,3 +57,36 @@ test("planAngleSave accepts exactly three new angles", () => {
   assert.notEqual(typeof plan, "string");
   assert.deepEqual((plan as { create: { position: number }[] }).create.map((c) => c.position), [0, 1, 2]);
 });
+
+import { ProspectProfileSchema } from "../lib/validations";
+
+const baseProfile = {
+  siteId: "s1",
+  offer: "SEO blogs",
+  target: "Academies",
+  dailyLimit: "10",
+  language: "es",
+  country: "es",
+  signature: "Jose, DIYSEO - diyseo.online",
+};
+
+test("ProspectProfileSchema parses angles from JSON", () => {
+  const parsed = ProspectProfileSchema.parse({ ...baseProfile, angles: '[{"name":"A","guidance":"g"}]' });
+  assert.deepEqual(parsed.angles, [{ name: "A", guidance: "g" }]);
+  assert.deepEqual(ProspectProfileSchema.parse(baseProfile).angles, []);
+});
+
+test("ProspectProfileSchema rejects bad angles", () => {
+  const nope = ProspectProfileSchema.safeParse({ ...baseProfile, angles: "nope" });
+  assert.equal(nope.success, false);
+  assert.equal(
+    !nope.success && nope.error.issues[0]?.message,
+    "Each angle needs a name (up to 60 characters) and a guidance (up to 600 characters).",
+  );
+  const blank = ProspectProfileSchema.safeParse({ ...baseProfile, angles: '[{"name":" ","guidance":"g"}]' });
+  assert.equal(blank.success, false);
+  const four = JSON.stringify([1, 2, 3, 4].map((n) => ({ name: `n${n}`, guidance: "g" })));
+  const many = ProspectProfileSchema.safeParse({ ...baseProfile, angles: four });
+  assert.equal(many.success, false);
+  assert.equal(!many.success && many.error.issues[0]?.message, "You can have at most 3 angles.");
+});

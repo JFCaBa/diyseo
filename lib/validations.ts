@@ -531,6 +531,38 @@ const prospectLanguage = z
 
 const LOCATIONS_LIMIT = "Add up to 20 locations, one per line, each up to 120 characters.";
 
+const ANGLES_INVALID = "Each angle needs a name (up to 60 characters) and a guidance (up to 600 characters).";
+const ANGLES_TOO_MANY = "You can have at most 3 angles.";
+const angleShape = z.object({
+  id: z.string().min(1).optional(),
+  name: z.string().trim().min(1).max(60),
+  guidance: z.string().trim().min(1).max(600)
+});
+
+/** The form sends the angles as a JSON string; an empty array when there are none. */
+const anglesField = z
+  .string()
+  .default("[]")
+  .transform((raw, ctx) => {
+    let json: unknown;
+    try {
+      json = JSON.parse(raw || "[]");
+    } catch {
+      ctx.addIssue({ code: "custom", message: ANGLES_INVALID });
+      return z.NEVER;
+    }
+    if (Array.isArray(json) && json.length > 3) {
+      ctx.addIssue({ code: "custom", message: ANGLES_TOO_MANY });
+      return z.NEVER;
+    }
+    const parsed = z.array(angleShape).safeParse(json);
+    if (!parsed.success) {
+      ctx.addIssue({ code: "custom", message: ANGLES_INVALID });
+      return z.NEVER;
+    }
+    return parsed.data;
+  });
+
 export const ProspectProfileSchema = z.object({
   siteId: z.string().min(1),
   offer: z.string().trim().min(1, "Describe what you offer.").max(PROSPECT_TEXT_MAX, "Each text can have at most 2000 characters."),
@@ -538,6 +570,7 @@ export const ProspectProfileSchema = z.object({
   fitSignals: prospectText,
   exclusionSignals: prospectText,
   messageGuidance: prospectText,
+  angles: anglesField,
   locations: lineList(20, z.string().max(120, LOCATIONS_LIMIT), LOCATIONS_LIMIT),
   links: lineList(
     5,

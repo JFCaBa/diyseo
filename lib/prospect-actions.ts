@@ -10,6 +10,7 @@ import { getLocalizeMessage, getT } from "@/lib/i18n/server";
 import { prisma } from "@/lib/prisma";
 import { claimProspectSend, finishProspectSend, reopenProspect, resolveUnknownProspect, type ClaimRefusal } from "@/lib/prospects/claim";
 import { parseProspectCsv, queueCsvRows } from "@/lib/prospects/csv";
+import { saveProfileAngles } from "@/lib/prospects/angles-db";
 import { buildAssessmentContext, errorLogFields, loadCandidateContext, siteScoringCeiling } from "@/lib/prospects/discover";
 import { footerLang } from "@/lib/prospects/footer";
 import { buildOutgoingMail, isAbsoluteAppOrigin } from "@/lib/prospects/outgoing";
@@ -84,6 +85,7 @@ const SUPPRESSION_INVALID = "Enter an email address or a domain.";
 const RECENTLY_CONTACTED = "This business was emailed in the last 30 days.";
 const MAIL_SETTINGS_CHANGED = "The mail settings changed during the test. Send a new test email.";
 const SCORING_LIMIT = "Today's AI limit for prospects is reached, try again tomorrow.";
+const UNKNOWN_ANGLE = "This angle no longer exists. Reload the page and try again.";
 const REWRITE_ONCE_PER_DAY = "This draft was already written today. You can write a new one tomorrow.";
 
 const CLAIM_REFUSALS: Record<ClaimRefusal, string> = {
@@ -140,7 +142,7 @@ export async function saveProspectProfileAction(formData: FormData): Promise<Pro
   if (!owner) return fail(OWNER_ONLY);
   const parsed = ProspectProfileSchema.safeParse(fields(formData));
   if (!parsed.success) return parseFailure(parsed.error.issues);
-  const { siteId, enabled, acknowledge, ...values } = parsed.data;
+  const { siteId, enabled, acknowledge, angles, ...values } = parsed.data;
   if (!(await findSiteInWorkspace(siteId, owner.workspaceId))) return fail(NOT_FOUND);
 
   const existing = await prisma.prospectProfile.findUnique({ where: { siteProjectId: siteId }, select: { acknowledgedAt: true } });
@@ -153,11 +155,18 @@ export async function saveProspectProfileAction(formData: FormData): Promise<Pro
   const acknowledgement = !acknowledged && acknowledge ? { acknowledgedByUserId: owner.userId, acknowledgedAt: new Date() } : {};
 
   const data = { ...values, enabled, ...acknowledgement };
-  await prisma.prospectProfile.upsert({
-    where: { siteProjectId: siteId },
-    create: { siteProjectId: siteId, ...data },
-    update: data
+  const saved = await prisma.$transaction(async (tx) => {
+    // The angle save locks the workspace first, so two saves of the same site are serialized.
+    const result = await saveProfileAngles(tx, owner.workspaceId, siteId, angles, new Date());
+    if (result !== "ok") return result;
+    await tx.prospectProfile.upsert({
+      where: { siteProjectId: siteId },
+      create: { siteProjectId: siteId, ...data },
+      update: data
+    });
+    return "ok" as const;
   });
+  if (saved !== "ok") return fail(UNKNOWN_ANGLE);
   revalidateProspects(siteId);
   return { ok: true };
 }

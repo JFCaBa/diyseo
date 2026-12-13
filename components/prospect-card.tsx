@@ -288,7 +288,7 @@ export function ProspectCard({ siteId, prospect, sender, manual, angles }: Props
           confirming === "rewrite" ? (
             <>
               <span className="text-sm text-ink">{t("prospects.card.rewriteConfirm")}</span>
-              {angles.length > 0 ? (
+              {angles.length > 0 && !prospect.sentAt ? (
                 <select
                   aria-label={t("prospects.card.angleSelect")}
                   value={angleId}
@@ -306,7 +306,7 @@ export function ProspectCard({ siteId, prospect, sender, manual, angles }: Props
                 type="button"
                 className={secondary}
                 disabled={pending}
-                onClick={() => run(regenerateProspectDraftAction, angles.length > 0 ? { angleId } : {}, t("prospects.card.rewritten"))}
+                onClick={() => run(regenerateProspectDraftAction, angles.length > 0 && !prospect.sentAt ? { angleId } : {}, t("prospects.card.rewritten"))}
               >
                 {pending ? t("prospects.card.writing") : t("prospects.card.yesRewrite")}
               </button>

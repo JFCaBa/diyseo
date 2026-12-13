@@ -1146,7 +1146,7 @@ export const pt: Messages = {
     },
     report: {
       title: "Relatório",
-      description: "O que a prospeção fez por este site nos últimos 7 dias.",
+      description: "O que a prospeção fez por este site: os últimos 7 dias e as últimas 8 semanas, por semana e por abordagem.",
       period: "De {from} a {to}",
       found: "Encontrados",
       drafted: "Com rascunho",

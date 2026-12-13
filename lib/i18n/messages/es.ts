@@ -1145,7 +1145,7 @@ export const es: Messages = {
     },
     report: {
       title: "Informe",
-      description: "Lo que ha hecho la captación por este sitio en los últimos 7 días.",
+      description: "Lo que ha hecho la captación en este sitio: los últimos 7 días, y las últimas 8 semanas por semana y por enfoque.",
       period: "Del {from} al {to}",
       found: "Encontrados",
       drafted: "Con borrador",

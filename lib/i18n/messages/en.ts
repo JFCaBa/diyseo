@@ -1145,7 +1145,7 @@ export const en = {
     },
     report: {
       title: "Report",
-      description: "What outreach did for this site in the last 7 days.",
+      description: "What outreach did for this site: the last 7 days, and the last 8 weeks by week and by angle.",
       period: "From {from} to {to}",
       found: "Found",
       drafted: "Drafted",

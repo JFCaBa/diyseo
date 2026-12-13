@@ -1142,7 +1142,7 @@ export const fr: Messages = {
     },
     report: {
       title: "Rapport",
-      description: "Ce que la prospection a fait pour ce site au cours des 7 derniers jours.",
+      description: "Ce que la prospection a fait pour ce site : les 7 derniers jours, et les 8 dernières semaines par semaine et par angle.",
       period: "Du {from} au {to}",
       found: "Trouvés",
       drafted: "Avec brouillon",

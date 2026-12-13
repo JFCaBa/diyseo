@@ -233,7 +233,7 @@ test("regenerateProspectDraftAction rewrites with a chosen active angle, or the 
   assert.match(body, /return fail\(UNKNOWN_ANGLE\);/);
   assert.match(body, /siteProject: \{ workspaceId: member\.workspaceId \}/);
   assert.match(body, /buildAssessmentContext\([\s\S]*?, angle\)/);
-  assert.match(body, /data: \{ subject: assessment\.subject, body: assessment\.body, angleId: angle\?\.id \?\? null \}/);
+  assert.match(body, /data: \{ subject: assessment\.subject, body: assessment\.body, \.\.\.\(prospect\.sentAt \? \{\} : \{ angleId: angle\?\.id \?\? null \}\) \}/);
 });
 
 test("AI failures in the prospect actions log only the error name and code", async () => {
@@ -319,4 +319,11 @@ test("profile defaults from the site: link to the real domain, signature from th
   const placeholder = profileSiteDefaults({ name: "Mi negocio local", domain: "fisioruzafa.example.com", fromName: null });
   assert.deepEqual(placeholder, { links: [], signature: "Mi negocio local" });
   assert.deepEqual(profileSiteDefaults({ name: "Bar", domain: "demo.example.com", fromName: null }), { links: [], signature: "" });
+});
+
+test("regenerateProspectDraftAction never moves a sent prospect to another angle", async () => {
+  const body = await actionSource("regenerateProspectDraftAction");
+  assert.match(body, /sentAt: true/);
+  assert.match(body, /const chosenAngleId = prospect\.sentAt \? undefined : angleId;/);
+  assert.match(body, /\.\.\.\(prospect\.sentAt \? \{\} : \{ angleId: angle\?\.id \?\? null \}\)/);
 });

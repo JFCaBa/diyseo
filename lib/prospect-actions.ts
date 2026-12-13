@@ -463,7 +463,7 @@ export async function regenerateProspectDraftAction(formData: FormData): Promise
   const editable = { id: prospectId, siteProjectId: siteId, workspaceId: member.workspaceId, status: { in: ["NEW" as const, "FAILED" as const] } };
   const prospect = await prisma.prospect.findFirst({
     where: editable,
-    select: { websiteUrl: true, domain: true, email: true, emailKind: true, body: true, rewrittenAt: true, angleId: true }
+    select: { websiteUrl: true, domain: true, email: true, emailKind: true, body: true, rewrittenAt: true, angleId: true, sentAt: true }
   });
   if (!prospect?.email) return fail(DRAFT_NOT_EDITABLE);
   const now = new Date();
@@ -475,9 +475,11 @@ export async function regenerateProspectDraftAction(formData: FormData): Promise
   // A chosen angle must be one of the site's active angles; without a choice the prospect keeps its current angle,
   // even an archived one.
   const angleSelect = { id: true, name: true, guidance: true } as const;
-  const angle = angleId
+  // A reopened (already sent) prospect keeps its angle: a submitted choice is ignored.
+  const chosenAngleId = prospect.sentAt ? undefined : angleId;
+  const angle = chosenAngleId
     ? await prisma.prospectAngle.findFirst({
-        where: { id: angleId, siteProjectId: siteId, archivedAt: null, siteProject: { workspaceId: member.workspaceId } },
+        where: { id: chosenAngleId, siteProjectId: siteId, archivedAt: null, siteProject: { workspaceId: member.workspaceId } },
         select: angleSelect
       })
     : prospect.angleId
@@ -486,7 +488,7 @@ export async function regenerateProspectDraftAction(formData: FormData): Promise
           select: angleSelect
         })
       : null;
-  if (angleId && !angle) return fail(UNKNOWN_ANGLE);
+  if (chosenAngleId && !angle) return fail(UNKNOWN_ANGLE);
 
   const ctx = await loadCandidateContext(siteId, prisma);
   if (!ctx?.profile.acknowledgedAt) return fail(PROFILE_REQUIRED);
@@ -527,7 +529,7 @@ export async function regenerateProspectDraftAction(formData: FormData): Promise
 
     const { count } = await prisma.prospect.updateMany({
       where: editable,
-      data: { subject: assessment.subject, body: assessment.body, angleId: angle?.id ?? null }
+      data: { subject: assessment.subject, body: assessment.body, ...(prospect.sentAt ? {} : { angleId: angle?.id ?? null }) }
     });
     if (count === 0) return fail(DRAFT_NOT_EDITABLE);
     saved = true;

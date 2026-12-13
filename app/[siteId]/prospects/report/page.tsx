@@ -71,7 +71,7 @@ export default async function ProspectsReportPage({ params, searchParams }: Pros
       },
       select: { angleId: true, sentAt: true, repliedAt: true, unsubscribedAt: true }
     }),
-    prisma.prospectAngle.findMany({ where: { siteProjectId: siteId }, select: { id: true, name: true } }),
+    prisma.prospectAngle.findMany({ where: { siteProjectId: siteId, siteProject: { workspaceId } }, select: { id: true, name: true } }),
     prisma.prospect.count({ where: sentInWindow })
   ]);
   const page = reportPage(typeof rawPage === "string" ? rawPage : undefined, sentTotal);

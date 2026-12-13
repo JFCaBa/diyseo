@@ -1087,7 +1087,8 @@ export const en = {
       AUTO_DISCARDED: "Not a fit",
       NO_EMAIL: "No email",
       SUPPRESSED: "Unsubscribed",
-      FAILED: "Not sent"
+      FAILED: "Not sent",
+      BOUNCED: "Bounced"
     },
     card: {
       fit: "Fit {fit}/100",
@@ -1283,7 +1284,9 @@ export const en = {
       empty: "Your list is empty.",
       reasonUnsubscribe: "Unsubscribed",
       reasonManual: "Added by hand",
-      reasonImport: "Imported"
+      reasonImport: "Imported",
+      reasonBounce: "Bounced",
+      reasonReplyStop: "Asked to stop"
     }
   },
   prospectActions: {

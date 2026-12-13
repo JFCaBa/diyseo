@@ -6,7 +6,7 @@ import { useLocale, useLocalizeMessage, useT } from "@/components/i18n-provider"
 import { formatDateMedium } from "@/lib/i18n/translate";
 import { addSuppressionAction, importSuppressionsAction } from "@/lib/prospect-actions";
 
-export type SuppressionView = { id: string; value: string; reason: "UNSUBSCRIBE" | "MANUAL" | "IMPORT"; createdAt: string };
+export type SuppressionView = { id: string; value: string; reason: "UNSUBSCRIBE" | "MANUAL" | "IMPORT" | "BOUNCE" | "REPLY_STOP"; createdAt: string };
 
 type Props = {
   siteId: string;
@@ -30,7 +30,9 @@ export function ProspectSuppressionForm({ siteId, entries, total }: Props) {
   const reasons: Record<SuppressionView["reason"], string> = {
     UNSUBSCRIBE: t("prospects.suppressions.reasonUnsubscribe"),
     MANUAL: t("prospects.suppressions.reasonManual"),
-    IMPORT: t("prospects.suppressions.reasonImport")
+    IMPORT: t("prospects.suppressions.reasonImport"),
+    BOUNCE: t("prospects.suppressions.reasonBounce"),
+    REPLY_STOP: t("prospects.suppressions.reasonReplyStop")
   };
 
   return (

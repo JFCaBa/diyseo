@@ -29,6 +29,7 @@ model Workspace {
   invites   WorkspaceInvite[]
   prospects            Prospect[]
   prospectSentHashes   ProspectSentHash[]
+  prospectReplyUsage   ProspectReplyUsage[]
   prospectSuppressions ProspectSuppression[]
 }
 
@@ -359,6 +360,7 @@ enum ProspectStatus {
   NO_EMAIL
   SUPPRESSED
   FAILED
+  BOUNCED
 }
 
 enum ProspectSource {
@@ -370,6 +372,16 @@ enum SuppressionReason {
   UNSUBSCRIBE
   MANUAL
   IMPORT
+  BOUNCE
+  REPLY_STOP
+}
+
+enum ProspectReplyClass {
+  INTERESTED
+  INFO_REQUEST
+  NOT_INTERESTED
+  STOP
+  OTHER
 }
 
 model ProspectProfile {
@@ -432,12 +444,24 @@ model Prospect {
   // Last AI rewrite of the draft (one per prospect per UTC day); counts toward the daily scoring ceilings.
   rewrittenAt      DateTime?
   angleId          String?
+  messageId             String?
+  bouncedAt             DateTime?
+  // IMAP | MANUAL
+  repliedVia            String?
+  // STRONG | WEAK
+  replyMatch            String?
+  replySubject          String?
+  replySnippet          String?
+  replyClass            ProspectReplyClass?
+  replyClassifiedAt     DateTime?
+  replyClassifyAttempts Int            @default(0)
   createdAt        DateTime       @default(now())
   updatedAt        DateTime       @updatedAt
 
   workspace   Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   siteProject SiteProject @relation(fields: [siteProjectId], references: [id], onDelete: Cascade)
   angle       ProspectAngle? @relation(fields: [angleId], references: [id], onDelete: SetNull)
+  sentMessages ProspectSentMessage[]
 
   @@unique([siteProjectId, domain])
   @@index([siteProjectId, angleId])
@@ -446,6 +470,30 @@ model Prospect {
   @@index([workspaceId, rewrittenAt])
   @@index([siteProjectId, status, createdAt])
   @@index([workspaceId, countedAt])
+  @@index([siteProjectId, email])
+}
+
+model ProspectSentMessage {
+  id         String   @id @default(cuid())
+  prospectId String
+  messageId  String   @unique
+  sentAt     DateTime
+
+  prospect Prospect @relation(fields: [prospectId], references: [id], onDelete: Cascade)
+
+  @@index([prospectId])
+}
+
+model ProspectReplyUsage {
+  id          String   @id @default(cuid())
+  workspaceId String
+  // UTC midnight
+  day         DateTime
+  count       Int      @default(0)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, day])
 }
 
 model ProspectAngle {
@@ -506,6 +554,18 @@ model SiteMailConnection {
   replyTo           String?
   verifiedAt        DateTime?
   connectedByUserId String
+  imapEnabled           Boolean   @default(false)
+  imapHost              String?
+  imapPort              Int?
+  imapUsername          String?
+  imapPasswordEncrypted String?
+  imapVerifiedAt        DateTime?
+  // IMAP UIDVALIDITY (a bigint) kept as a string
+  imapUidValidity       String?
+  imapLastUid           Int?
+  imapCheckedAt         DateTime?
+  imapError             String?
+  imapLeaseUntil        DateTime?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 

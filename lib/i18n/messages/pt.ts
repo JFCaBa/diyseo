@@ -1088,7 +1088,8 @@ export const pt: Messages = {
       AUTO_DISCARDED: "Não encaixa",
       NO_EMAIL: "Sem email",
       SUPPRESSED: "Subscrição cancelada",
-      FAILED: "Não enviado"
+      FAILED: "Não enviado",
+      BOUNCED: "Devolvido"
     },
     card: {
       fit: "Encaixe {fit}/100",
@@ -1284,7 +1285,9 @@ export const pt: Messages = {
       empty: "A tua lista está vazia.",
       reasonUnsubscribe: "Subscrição cancelada",
       reasonManual: "Acrescentado à mão",
-      reasonImport: "Importado"
+      reasonImport: "Importado",
+      reasonBounce: "Devolvido",
+      reasonReplyStop: "Pediu para parar"
     }
   },
   prospectActions: {

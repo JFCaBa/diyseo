@@ -83,7 +83,8 @@ function StatusBadge({ status }: { status: DisplayStatus }) {
     AUTO_DISCARDED: "bg-mist text-slate-600",
     NO_EMAIL: "bg-mist text-slate-600",
     SUPPRESSED: "bg-mist text-slate-600",
-    FAILED: "bg-red-50 text-red-700"
+    FAILED: "bg-red-50 text-red-700",
+    BOUNCED: "bg-red-50 text-red-700"
   };
   const text: Record<DisplayStatus, string> = {
     QUEUED: t("prospects.status.QUEUED"),
@@ -96,7 +97,8 @@ function StatusBadge({ status }: { status: DisplayStatus }) {
     AUTO_DISCARDED: t("prospects.status.AUTO_DISCARDED"),
     NO_EMAIL: t("prospects.status.NO_EMAIL"),
     SUPPRESSED: t("prospects.status.SUPPRESSED"),
-    FAILED: t("prospects.status.FAILED")
+    FAILED: t("prospects.status.FAILED"),
+    BOUNCED: t("prospects.status.BOUNCED")
   };
   return <span className={`rounded-full px-3 py-1 text-xs font-semibold ${styles[status]}`}>{text[status]}</span>;
 }

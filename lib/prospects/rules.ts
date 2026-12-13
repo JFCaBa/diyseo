@@ -10,7 +10,8 @@ export type ProspectStatus =
   | "AUTO_DISCARDED"
   | "NO_EMAIL"
   | "SUPPRESSED"
-  | "FAILED";
+  | "FAILED"
+  | "BOUNCED";
 
 export const RESEND_AFTER_DAYS = 30;
 export const FIT_THRESHOLD = 60;

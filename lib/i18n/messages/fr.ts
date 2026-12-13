@@ -1084,7 +1084,8 @@ export const fr: Messages = {
       AUTO_DISCARDED: "Ne correspond pas",
       NO_EMAIL: "Sans e-mail",
       SUPPRESSED: "Désinscrit",
-      FAILED: "Non envoyé"
+      FAILED: "Non envoyé",
+      BOUNCED: "Rejeté"
     },
     card: {
       fit: "Adéquation {fit}/100",
@@ -1280,7 +1281,9 @@ export const fr: Messages = {
       empty: "Votre liste est vide.",
       reasonUnsubscribe: "Désinscrit",
       reasonManual: "Ajouté à la main",
-      reasonImport: "Importé"
+      reasonImport: "Importé",
+      reasonBounce: "Rejeté",
+      reasonReplyStop: "A demandé l’arrêt"
     }
   },
   prospectActions: {

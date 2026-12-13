@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 
 import { useLocale, useLocalizeMessage, useT } from "@/components/i18n-provider";
 import { formatDateMedium } from "@/lib/i18n/translate";
@@ -12,7 +12,7 @@ export type ProspectProfileValues = {
   fitSignals: string;
   exclusionSignals: string;
   messageGuidance: string;
-  angles: Array<{ id?: string; name: string; guidance: string }>;
+  angles: Array<{ id?: string; clientKey?: string; name: string; guidance: string }>;
   /** Lists are edited one entry per line. */
   locations: string;
   links: string;
@@ -48,6 +48,7 @@ export function ProspectProfileForm({ siteId, initial, acknowledgedAt }: Props) 
   const localizeMessage = useLocalizeMessage();
   const [values, setValues] = useState(initial);
   const [acknowledge, setAcknowledge] = useState(false);
+  const nextKey = useRef(0);
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -57,7 +58,7 @@ export function ProspectProfileForm({ siteId, initial, acknowledgedAt }: Props) 
     setValues((v) => ({ ...v, angles: v.angles.map((angle, i) => (i === index ? { ...angle, ...patch } : angle)) }));
   const removeAngle = (index: number) => setValues((v) => ({ ...v, angles: v.angles.filter((_, i) => i !== index) }));
   const addAngle = () =>
-    setValues((v) => (v.angles.length >= MAX_ANGLES ? v : { ...v, angles: [...v.angles, { name: "", guidance: "" }] }));
+    setValues((v) => (v.angles.length >= MAX_ANGLES ? v : { ...v, angles: [...v.angles, { clientKey: `new-${nextKey.current++}`, name: "", guidance: "" }] }));
 
   const fillFromBrandDna = () =>
     startTransition(async () => {
@@ -97,12 +98,18 @@ export function ProspectProfileForm({ siteId, initial, acknowledgedAt }: Props) 
       fd.set("siteId", siteId);
       for (const [key, value] of Object.entries(values)) {
         if (key === "enabled") continue;
-        fd.set(key, key === "angles" ? JSON.stringify(values.angles) : String(value));
+        fd.set(key, key === "angles" ? JSON.stringify(values.angles.map(({ id, name, guidance }) => ({ id, name, guidance }))) : String(value));
       }
       if (values.enabled) fd.set("enabled", "on");
       if (acknowledge) fd.set("acknowledge", "on");
       const result = await saveProspectProfileAction(fd);
-      setMessage(result.ok ? { ok: true, text: t("prospects.profile.saved") } : { ok: false, text: localizeMessage(result.error) });
+      if (result.ok) {
+        // Keep the saved ids, so the next save updates these angles instead of creating new ones.
+        setValues((v) => ({ ...v, angles: result.angles }));
+        setMessage({ ok: true, text: t("prospects.profile.saved") });
+      } else {
+        setMessage({ ok: false, text: localizeMessage(result.error) });
+      }
     });
 
   return (
@@ -180,7 +187,7 @@ export function ProspectProfileForm({ siteId, initial, acknowledgedAt }: Props) 
           <p className="mt-1 text-xs text-slate-500">{t("prospects.profile.anglesDescription")}</p>
           <div className="mt-3 grid gap-3">
             {values.angles.map((angle, index) => (
-              <div key={angle.id ?? `new-${index}`} className="grid gap-2 rounded-2xl border border-line p-3 md:grid-cols-[1fr_2fr_auto] md:items-start">
+              <div key={angle.id ?? angle.clientKey ?? `new-${index}`} className="grid gap-2 rounded-2xl border border-line p-3 md:grid-cols-[1fr_2fr_auto] md:items-start">
                 <input
                   value={angle.name}
                   onChange={(e) => setAngle(index, { name: e.target.value })}

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { pickAngle, planAngleSave } from "../lib/prospects/angles";
+import { ProspectProfileSchema } from "../lib/validations";
 
 test("pickAngle returns null without angles", () => {
   assert.equal(pickAngle([], {}), null);
@@ -57,8 +58,6 @@ test("planAngleSave accepts exactly three new angles", () => {
   assert.notEqual(typeof plan, "string");
   assert.deepEqual((plan as { create: { position: number }[] }).create.map((c) => c.position), [0, 1, 2]);
 });
-
-import { ProspectProfileSchema } from "../lib/validations";
 
 const baseProfile = {
   siteId: "s1",

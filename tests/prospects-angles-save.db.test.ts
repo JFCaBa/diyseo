@@ -11,6 +11,7 @@ if (url) process.env.DATABASE_URL = url;
 
 let prisma: typeof import("../lib/prisma").prisma;
 let saveProfileAngles: typeof import("../lib/prospects/angles-db").saveProfileAngles;
+let activeAngles: typeof import("../lib/prospects/angles-db").activeAngles;
 
 async function cleanup() {
   await prisma.workspace.deleteMany({ where: { id: { startsWith: "pa_" } } });
@@ -35,7 +36,7 @@ const active = (siteId: string) =>
 before(async () => {
   if (skip) return;
   ({ prisma } = await import("../lib/prisma"));
-  ({ saveProfileAngles } = await import("../lib/prospects/angles-db"));
+  ({ saveProfileAngles, activeAngles } = await import("../lib/prospects/angles-db"));
   await cleanup();
 });
 after(async () => {
@@ -78,4 +79,15 @@ test("archived ids and ids from another site are unknown_angle and change nothin
   const after = await prisma.prospectAngle.findMany({ where: { siteProjectId: one.siteId }, orderBy: { name: "asc" } });
   assert.deepEqual(after, before);
   assert.equal((await prisma.prospectAngle.findUnique({ where: { id: x.id } }))?.name, "X");
+});
+
+test("saving again with the returned ids keeps the same rows and archives nothing", { skip }, async () => {
+  const { workspaceId, siteId } = await site();
+  await save(workspaceId, siteId, [{ name: "A", guidance: "ga" }]);
+  const returned = await prisma.$transaction((tx) => activeAngles(tx, workspaceId, siteId));
+  assert.equal(returned.length, 1);
+  assert.equal(await save(workspaceId, siteId, returned), "ok");
+  const rows = await active(siteId);
+  assert.deepEqual(rows.map((r) => r.id), [returned[0].id]);
+  assert.equal(await prisma.prospectAngle.count({ where: { siteProjectId: siteId } }), 1);
 });

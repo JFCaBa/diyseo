@@ -10,7 +10,7 @@ import { getLocalizeMessage, getT } from "@/lib/i18n/server";
 import { prisma } from "@/lib/prisma";
 import { claimProspectSend, finishProspectSend, reopenProspect, resolveUnknownProspect, type ClaimRefusal } from "@/lib/prospects/claim";
 import { parseProspectCsv, queueCsvRows } from "@/lib/prospects/csv";
-import { saveProfileAngles } from "@/lib/prospects/angles-db";
+import { activeAngles, saveProfileAngles } from "@/lib/prospects/angles-db";
 import { buildAssessmentContext, errorLogFields, loadCandidateContext, siteScoringCeiling } from "@/lib/prospects/discover";
 import { footerLang } from "@/lib/prospects/footer";
 import { buildOutgoingMail, isAbsoluteAppOrigin } from "@/lib/prospects/outgoing";
@@ -137,7 +137,10 @@ function revalidateProspects(siteId: string) {
 // Owner: profile, suggestion, mail connection, suppression list
 // ---------------------------------------------------------------------------------------------------------------
 
-export async function saveProspectProfileAction(formData: FormData): Promise<ProspectActionResult> {
+export type SavedAngle = { id: string; name: string; guidance: string };
+export type ProspectProfileSaveResult = { ok: true; angles: SavedAngle[] } | Failure;
+
+export async function saveProspectProfileAction(formData: FormData): Promise<ProspectProfileSaveResult> {
   const owner = await ownerOrNull();
   if (!owner) return fail(OWNER_ONLY);
   const parsed = ProspectProfileSchema.safeParse(fields(formData));
@@ -164,11 +167,11 @@ export async function saveProspectProfileAction(formData: FormData): Promise<Pro
       create: { siteProjectId: siteId, ...data },
       update: data
     });
-    return "ok" as const;
+    return activeAngles(tx, owner.workspaceId, siteId);
   });
-  if (saved !== "ok") return fail(UNKNOWN_ANGLE);
+  if (saved === "unknown_angle") return fail(UNKNOWN_ANGLE);
   revalidateProspects(siteId);
-  return { ok: true };
+  return { ok: true, angles: saved };
 }
 
 export async function suggestProspectProfileAction(formData: FormData): Promise<ProspectSuggestionResult> {

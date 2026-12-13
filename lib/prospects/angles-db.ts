@@ -45,3 +45,12 @@ export async function saveProfileAngles(
   }
   return "ok";
 }
+
+/** The site's active angles in display order, for the caller to hand back to the form after a save. */
+export async function activeAngles(tx: Prisma.TransactionClient, workspaceId: string, siteId: string) {
+  return tx.prospectAngle.findMany({
+    where: { siteProjectId: siteId, archivedAt: null, siteProject: { workspaceId } },
+    orderBy: { position: "asc" },
+    select: { id: true, name: true, guidance: true }
+  });
+}

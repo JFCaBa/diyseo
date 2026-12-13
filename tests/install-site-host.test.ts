@@ -41,6 +41,9 @@ test("server code can opt out of the placeholder domain", () => {
 });
 
 test("isVerifiableHost lives in lib/net and is re-exported from site-host", async () => {
+  // Compared by source and behaviour, not identity: some Node versions load the module twice under tsx.
+  const { readFileSync } = await import("node:fs");
+  assert.match(readFileSync("lib/install-methods/site-host.ts", "utf8"), /export \{ isVerifiableHost \} from "@\/lib\/net\/host";/);
   const net = await import("@/lib/net/host");
-  assert.equal(net.isVerifiableHost, isVerifiableHost);
+  for (const host of ["example.com", "localhost", "10.0.0.1", ""]) assert.equal(net.isVerifiableHost(host), isVerifiableHost(host));
 });

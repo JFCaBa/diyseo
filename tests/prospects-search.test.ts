@@ -60,7 +60,13 @@ test("serperPost aborts a request that hangs past its timeout", async () => {
     });
   }) as unknown as typeof fetch;
 
-  await assert.rejects(serperPost("search", { q: "x" }, { apiKey: "k", fetch: hanging, timeoutMs: 20 }), (e: Error) => e.name === "TimeoutError");
+  // AbortSignal.timeout's timer does not keep the process alive (Node 20): hold it open while we wait.
+  const keepAlive = setInterval(() => {}, 1000);
+  try {
+    await assert.rejects(serperPost("search", { q: "x" }, { apiKey: "k", fetch: hanging, timeoutMs: 20 }), (e: Error) => e.name === "TimeoutError");
+  } finally {
+    clearInterval(keepAlive);
+  }
   // The default applies a signal too; null leaves the request without one.
   const ok = ((_url: string, init: RequestInit) => {
     signals.push(init.signal);

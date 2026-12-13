@@ -10,10 +10,10 @@ import { getLocalizeMessage, getT } from "@/lib/i18n/server";
 import { prisma } from "@/lib/prisma";
 import { claimProspectSend, finishProspectSend, reopenProspect, resolveUnknownProspect, type ClaimRefusal } from "@/lib/prospects/claim";
 import { parseProspectCsv, queueCsvRows } from "@/lib/prospects/csv";
-import { buildAssessmentContext, loadCandidateContext, siteScoringCeiling } from "@/lib/prospects/discover";
+import { buildAssessmentContext, errorLogFields, loadCandidateContext, siteScoringCeiling } from "@/lib/prospects/discover";
 import { footerLang } from "@/lib/prospects/footer";
 import { buildOutgoingMail, isAbsoluteAppOrigin } from "@/lib/prospects/outgoing";
-import { prospectingIncluded, reserveScoring } from "@/lib/prospects/quota";
+import { prospectingIncluded, reserveScoring, utcDayStart } from "@/lib/prospects/quota";
 import { bodyHash, CSV_MAX_ROWS, effectiveProspectStatus } from "@/lib/prospects/rules";
 import { SmtpSendError, sendMail, type OutgoingMail, type SmtpSettings } from "@/lib/prospects/smtp";
 import { smtpDeps } from "@/lib/prospects/smtp-transport";
@@ -72,6 +72,7 @@ const SUPPRESSION_INVALID = "Enter an email address or a domain.";
 const RECENTLY_CONTACTED = "This business was emailed in the last 30 days.";
 const MAIL_SETTINGS_CHANGED = "The mail settings changed during the test. Send a new test email.";
 const SCORING_LIMIT = "Today's AI limit for prospects is reached, try again tomorrow.";
+const REWRITE_ONCE_PER_DAY = "This draft was already written today. You can write a new one tomorrow.";
 
 const CLAIM_REFUSALS: Record<ClaimRefusal, string> = {
   not_claimable: "This prospect can no longer be sent.",
@@ -181,7 +182,7 @@ export async function suggestProspectProfileAction(formData: FormData): Promise<
     const { queries } = await getAIGenerationService().suggestProspectQueries({ profile: { offer, target, locations, language } });
     return { ok: true, suggestion: { offer, target, locations, language, queries } };
   } catch (error) {
-    console.error("prospect_suggestion_failed", { message: error instanceof Error ? error.message.slice(0, 200) : "unknown" });
+    console.error("prospect_suggestion_failed", errorLogFields(error));
     return fail(SUGGEST_FAILED);
   }
 }
@@ -415,9 +416,12 @@ export async function regenerateProspectDraftAction(formData: FormData): Promise
   const editable = { id: prospectId, siteProjectId: siteId, workspaceId: member.workspaceId, status: { in: ["NEW" as const, "FAILED" as const] } };
   const prospect = await prisma.prospect.findFirst({
     where: editable,
-    select: { websiteUrl: true, domain: true, email: true, emailKind: true, body: true }
+    select: { websiteUrl: true, domain: true, email: true, emailKind: true, body: true, scoredAt: true }
   });
   if (!prospect?.email) return fail(DRAFT_NOT_EDITABLE);
+  const now = new Date();
+  // One AI scoring per prospect per UTC day, checked before any visit or AI call.
+  if (prospect.scoredAt && prospect.scoredAt >= utcDayStart(now)) return fail(REWRITE_ONCE_PER_DAY);
   if (!(await prospectingIncluded(member.workspaceId))) return fail(PLAN_REQUIRED);
   const ctx = await loadCandidateContext(siteId, prisma);
   if (!ctx?.profile.acknowledgedAt) return fail(PROFILE_REQUIRED);
@@ -427,11 +431,12 @@ export async function regenerateProspectDraftAction(formData: FormData): Promise
   if (!visit.ok) return fail(SITE_UNREACHABLE);
 
   const { profile } = ctx;
-  // A rewrite is an AI scoring like discovery's, under the same daily ceilings.
+  // A rewrite is an AI scoring like discovery's, under the same daily ceilings, and at most one per prospect per day.
   const reserved = await reserveScoring(
-    { workspaceId: member.workspaceId, siteProjectId: siteId, prospectId, siteDailyCeiling: siteScoringCeiling(profile.dailyLimit) },
-    new Date()
+    { workspaceId: member.workspaceId, siteProjectId: siteId, prospectId, siteDailyCeiling: siteScoringCeiling(profile.dailyLimit), oncePerDay: true },
+    now
   );
+  // A concurrent rewrite of the same prospect that won the reservation also lands here.
   if (!reserved) return fail(SCORING_LIMIT);
   let assessment;
   try {
@@ -439,7 +444,7 @@ export async function regenerateProspectDraftAction(formData: FormData): Promise
       buildAssessmentContext(ctx, { url: prospect.websiteUrl, pages: visit.pages, email: prospect.email, emailKind: prospect.emailKind ?? "" })
     );
   } catch (error) {
-    console.error("prospect_rewrite_failed", { message: error instanceof Error ? error.message.slice(0, 200) : "unknown" });
+    console.error("prospect_rewrite_failed", errorLogFields(error));
     return fail(REWRITE_FAILED);
   }
 

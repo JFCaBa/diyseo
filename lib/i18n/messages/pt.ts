@@ -1480,7 +1480,8 @@ export const pt: Messages = {
     prospectSameText: "Este mesmo texto já foi enviado a este negócio. Altera a mensagem.",
     prospectNoVerifiedMail: "Liga e verifica o teu servidor de correio antes de enviar.",
     mailSettingsChanged: "As definições do email mudaram durante o teste. Envia um novo email de teste.",
-    prospectScoringLimit: "Foi atingido o limite diário de IA para clientes potenciais, tenta de novo amanhã."
+    prospectScoringLimit: "Foi atingido o limite diário de IA para clientes potenciais, tenta de novo amanhã.",
+    prospectRewriteOncePerDay: "Este rascunho já foi escrito hoje. Poderás escrever um novo amanhã."
   }
 
 };

@@ -53,27 +53,49 @@ export async function assertProspectQuota(tx: Tx, workspaceId: string, now: Date
   }
 }
 
+/** Midnight UTC of `now`'s day: the daily scoring ceilings and the draft budget count from here. */
+export function utcDayStart(now: Date): Date {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+}
+
+/** Today's (UTC) AI scorings: for the site and for the whole workspace. */
+function scoredToday(db: Pick<Tx, "prospect">, workspaceId: string, siteProjectId: string, now: Date) {
+  const where = { workspaceId, scoredAt: { gte: utcDayStart(now) } };
+  return Promise.all([db.prospect.count({ where: { ...where, siteProjectId } }), db.prospect.count({ where })]);
+}
+
+/** True when the site or the workspace already reached today's (UTC) scoring ceiling. Read-only, no lock. */
+export async function scoringCeilingReached(
+  input: { workspaceId: string; siteProjectId: string; siteDailyCeiling: number },
+  now: Date,
+  db: Pick<Tx, "prospect"> = prisma
+): Promise<boolean> {
+  const [site, workspace] = await scoredToday(db, input.workspaceId, input.siteProjectId, now);
+  return site >= input.siteDailyCeiling || workspace >= WORKSPACE_DAILY_SCORING;
+}
+
 /**
  * Reserves one AI scoring call for a prospect before it is made: under the workspace lock, refuses when today's
- * (UTC) scorings reached the site ceiling or WORKSPACE_DAILY_SCORING, else writes `scoredAt = now`.
+ * (UTC) scorings reached the site ceiling or WORKSPACE_DAILY_SCORING, else writes `scoredAt = now`. With
+ * `oncePerDay`, also refuses a prospect already scored today (a rewrite counts once per prospect per day).
  */
 export async function reserveScoring(
-  input: { workspaceId: string; siteProjectId: string; prospectId: string; siteDailyCeiling: number },
+  input: { workspaceId: string; siteProjectId: string; prospectId: string; siteDailyCeiling: number; oncePerDay?: boolean },
   now: Date
 ): Promise<boolean> {
-  const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-
   return prisma.$transaction(async (tx) => {
     await lockWorkspace(tx, input.workspaceId);
-    const scoredToday = { workspaceId: input.workspaceId, scoredAt: { gte: dayStart } };
-    const [site, workspace] = await Promise.all([
-      tx.prospect.count({ where: { ...scoredToday, siteProjectId: input.siteProjectId } }),
-      tx.prospect.count({ where: scoredToday })
-    ]);
+    const [site, workspace] = await scoredToday(tx, input.workspaceId, input.siteProjectId, now);
     if (site >= input.siteDailyCeiling || workspace >= WORKSPACE_DAILY_SCORING) return false;
 
+    const notScoredToday: Prisma.ProspectWhereInput = { OR: [{ scoredAt: null }, { scoredAt: { lt: utcDayStart(now) } }] };
     const { count } = await tx.prospect.updateMany({
-      where: { id: input.prospectId, siteProjectId: input.siteProjectId, workspaceId: input.workspaceId },
+      where: {
+        id: input.prospectId,
+        siteProjectId: input.siteProjectId,
+        workspaceId: input.workspaceId,
+        ...(input.oncePerDay ? notScoredToday : {})
+      },
       data: { scoredAt: now }
     });
     return count === 1;

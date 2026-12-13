@@ -11,8 +11,13 @@ type Props = {
   isOwner: boolean;
   /** Who the emails come from; null when no mail server is connected. Members only ever get this. */
   sender: { fromName: string; fromAddress: string; verifiedAt: string | null } | null;
-  /** Server settings, for the owner only. The password itself never reaches the browser: only whether one is saved. */
-  settings: { host: string; port: number; username: string; replyTo: string | null; hasPassword: boolean } | null;
+  /**
+   * Server settings, for the owner only. The password itself never reaches the browser: only whether one is saved.
+   * `updatedAt` keys the form, so it resets to the saved values after a save or a disconnect.
+   */
+  settings: { host: string; port: number; username: string; replyTo: string | null; hasPassword: boolean; updatedAt: string } | null;
+  /** The plan has no prospecting: the owner can only disconnect the mail server (save and test need the plan). */
+  disconnectOnly?: boolean;
 };
 
 const btn = "inline-flex items-center justify-center rounded-2xl px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50";
@@ -22,7 +27,7 @@ const danger = `${btn} border border-red-200 text-red-700 hover:bg-red-50`;
 const input = "mt-1 w-full rounded-2xl border border-line px-4 py-2 text-sm font-normal";
 const label = "text-sm font-medium text-ink";
 
-export function SiteMailConnectionForm({ siteId, isOwner, sender, settings }: Props) {
+export function SiteMailConnectionForm({ siteId, isOwner, sender, settings, disconnectOnly = false }: Props) {
   const t = useT();
   const locale = useLocale();
   const localizeMessage = useLocalizeMessage();
@@ -61,9 +66,11 @@ export function SiteMailConnectionForm({ siteId, isOwner, sender, settings }: Pr
         <>
           {sender ? (
             <div className="mt-4 flex flex-wrap items-center gap-2">
-              <button type="button" className={secondary} disabled={pending} onClick={() => run(testMailConnectionAction, new FormData(), t("prospects.mail.testSent"))}>
-                {t("prospects.mail.test")}
-              </button>
+              {disconnectOnly ? null : (
+                <button type="button" className={secondary} disabled={pending} onClick={() => run(testMailConnectionAction, new FormData(), t("prospects.mail.testSent"))}>
+                  {t("prospects.mail.test")}
+                </button>
+              )}
               {confirmDisconnect ? (
                 <>
                   <span className="text-sm text-ink">{t("prospects.mail.confirmDisconnect")}</span>
@@ -81,71 +88,76 @@ export function SiteMailConnectionForm({ siteId, isOwner, sender, settings }: Pr
               )}
             </div>
           ) : null}
-          <p className="mt-2 text-xs text-slate-500">{t("prospects.mail.testHint")}</p>
+          {disconnectOnly ? null : (
+            <>
+              <p className="mt-2 text-xs text-slate-500">{t("prospects.mail.testHint")}</p>
 
-          <form
-            className="mt-6 grid max-w-3xl gap-3 md:grid-cols-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const formEl = e.currentTarget;
-              run(saveMailConnectionAction, new FormData(formEl), t("prospects.mail.saved"), () => {
-                const password = formEl.elements.namedItem("password");
-                if (password instanceof HTMLInputElement) password.value = "";
-              });
-            }}
-          >
-            <label className={label}>
-              {t("prospects.mail.host")}
-              <input name="host" required defaultValue={settings?.host ?? ""} placeholder={t("prospects.mail.hostPlaceholder")} className={input} />
-            </label>
-            <label className={label}>
-              {t("prospects.mail.port")}
-              <select name="port" defaultValue={String(settings?.port ?? 465)} className={input}>
-                <option value="465">{t("prospects.mail.port465")}</option>
-                <option value="587">{t("prospects.mail.port587")}</option>
-              </select>
-            </label>
-            <label className={label}>
-              {t("prospects.mail.username")}
-              <input name="username" required autoComplete="off" defaultValue={settings?.username ?? ""} className={input} />
-            </label>
-            <label className={label}>
-              {t("prospects.mail.password")}
-              <input
-                name="password"
-                type="password"
-                autoComplete="new-password"
-                required={!settings?.hasPassword}
-                placeholder={settings?.hasPassword ? t("prospects.mail.passwordKeep") : undefined}
-                className={input}
-              />
-            </label>
-            <label className={label}>
-              {t("prospects.mail.fromName")}
-              <input name="fromName" required defaultValue={sender?.fromName ?? ""} className={input} />
-            </label>
-            <label className={label}>
-              {t("prospects.mail.fromAddress")}
-              <input name="fromAddress" type="email" required defaultValue={sender?.fromAddress ?? ""} className={input} />
-            </label>
-            <label className={label}>
-              {t("prospects.mail.replyTo")}
-              <input name="replyTo" type="email" defaultValue={settings?.replyTo ?? ""} className={input} />
-            </label>
-            <div className="flex items-end">
-              <button type="submit" className={primary} disabled={pending}>
-                {pending ? t("prospects.mail.saving") : t("prospects.mail.save")}
-              </button>
-            </div>
-          </form>
+              <form
+                key={settings?.updatedAt ?? "disconnected"}
+                className="mt-6 grid max-w-3xl gap-3 md:grid-cols-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const formEl = e.currentTarget;
+                  run(saveMailConnectionAction, new FormData(formEl), t("prospects.mail.saved"), () => {
+                    const password = formEl.elements.namedItem("password");
+                    if (password instanceof HTMLInputElement) password.value = "";
+                  });
+                }}
+              >
+                <label className={label}>
+                  {t("prospects.mail.host")}
+                  <input name="host" required defaultValue={settings?.host ?? ""} placeholder={t("prospects.mail.hostPlaceholder")} className={input} />
+                </label>
+                <label className={label}>
+                  {t("prospects.mail.port")}
+                  <select name="port" defaultValue={String(settings?.port ?? 465)} className={input}>
+                    <option value="465">{t("prospects.mail.port465")}</option>
+                    <option value="587">{t("prospects.mail.port587")}</option>
+                  </select>
+                </label>
+                <label className={label}>
+                  {t("prospects.mail.username")}
+                  <input name="username" required autoComplete="off" defaultValue={settings?.username ?? ""} className={input} />
+                </label>
+                <label className={label}>
+                  {t("prospects.mail.password")}
+                  <input
+                    name="password"
+                    type="password"
+                    autoComplete="new-password"
+                    required={!settings?.hasPassword}
+                    placeholder={settings?.hasPassword ? t("prospects.mail.passwordKeep") : undefined}
+                    className={input}
+                  />
+                </label>
+                <label className={label}>
+                  {t("prospects.mail.fromName")}
+                  <input name="fromName" required defaultValue={sender?.fromName ?? ""} className={input} />
+                </label>
+                <label className={label}>
+                  {t("prospects.mail.fromAddress")}
+                  <input name="fromAddress" type="email" required defaultValue={sender?.fromAddress ?? ""} className={input} />
+                </label>
+                <label className={label}>
+                  {t("prospects.mail.replyTo")}
+                  <input name="replyTo" type="email" defaultValue={settings?.replyTo ?? ""} className={input} />
+                </label>
+                <div className="flex items-end">
+                  <button type="submit" className={primary} disabled={pending}>
+                    {pending ? t("prospects.mail.saving") : t("prospects.mail.save")}
+                  </button>
+                </div>
+              </form>
 
-          <div className="mt-6 max-w-3xl space-y-2 rounded-2xl bg-mist p-4 text-xs text-slate-600">
-            <p className="font-semibold text-ink">{t("prospects.mail.helpTitle")}</p>
-            <p>{t("prospects.mail.helpGmail")}</p>
-            <p>{t("prospects.mail.helpOutlook")}</p>
-            <p>{t("prospects.mail.helpOvh")}</p>
-            <p>{t("prospects.mail.helpDomain")}</p>
-          </div>
+              <div className="mt-6 max-w-3xl space-y-2 rounded-2xl bg-mist p-4 text-xs text-slate-600">
+                <p className="font-semibold text-ink">{t("prospects.mail.helpTitle")}</p>
+                <p>{t("prospects.mail.helpGmail")}</p>
+                <p>{t("prospects.mail.helpOutlook")}</p>
+                <p>{t("prospects.mail.helpOvh")}</p>
+                <p>{t("prospects.mail.helpDomain")}</p>
+              </div>
+            </>
+          )}
         </>
       ) : (
         <p className="mt-4 text-xs text-slate-500">{t("prospects.mail.ownerOnly")}</p>

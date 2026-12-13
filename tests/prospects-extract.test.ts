@@ -14,6 +14,21 @@ test("registrableDomain", () => {
   assert.equal(registrableDomain(""), null);
 });
 
+test("registrableDomain groups ccTLD second-level suffixes and never returns a bare suffix", () => {
+  assert.equal(registrableDomain("clinica.com.co"), "clinica.com.co");
+  assert.equal(registrableDomain("https://www.clinica.com.co/contacto"), "clinica.com.co");
+  assert.equal(registrableDomain("a.org.br"), "a.org.br");
+  assert.equal(registrableDomain("empresa.co"), "empresa.co");
+  assert.equal(registrableDomain("bbc.co.uk"), "bbc.co.uk");
+  assert.equal(registrableDomain("ejemplo.es"), "ejemplo.es");
+  assert.equal(registrableDomain("x.ministere.gouv.fr"), "ministere.gouv.fr");
+  assert.equal(registrableDomain("blog.example.com"), "example.com");
+  assert.equal(registrableDomain("com.co"), null);
+  assert.equal(registrableDomain("www.com.co"), null);
+  assert.equal(registrableDomain("co.uk"), null);
+  assert.equal(registrableDomain("gouv.fr"), null);
+});
+
 test("free providers and roles", () => {
   assert.ok(FREE_PROVIDERS.has("gmail.com"));
   assert.ok(isFreeProvider("Gmail.com"));

@@ -1,3 +1,5 @@
+import type { Prisma } from "@prisma/client";
+
 import { PageHeader } from "@/components/page-header";
 import { ProspectProfileForm, type ProspectProfileValues } from "@/components/prospect-profile-form";
 import { ProspectSuppressionForm } from "@/components/prospect-suppression-form";
@@ -27,11 +29,71 @@ export default async function ProspectsSettingsPage({ params }: ProspectsSetting
     <PageHeader title={t("prospects.settings.title")} description={t("prospects.settings.description")} action={<ProspectsNav siteId={siteId} active="settings" />} />
   );
 
+  // Mail connection for the form: never the encrypted password, only whether one is saved.
+  const mailSelect = {
+    host: true,
+    port: true,
+    username: true,
+    fromName: true,
+    fromAddress: true,
+    replyTo: true,
+    verifiedAt: true,
+    passwordEncrypted: true,
+    updatedAt: true
+  } as const;
+  const mailProps = (mail: Prisma.SiteMailConnectionGetPayload<{ select: typeof mailSelect }> | null) => ({
+    sender: mail ? { fromName: mail.fromName, fromAddress: mail.fromAddress, verifiedAt: mail.verifiedAt?.toISOString() ?? null } : null,
+    settings:
+      isOwner && mail
+        ? {
+            host: mail.host,
+            port: mail.port,
+            username: mail.username,
+            replyTo: mail.replyTo,
+            hasPassword: mail.passwordEncrypted.length > 0,
+            updatedAt: mail.updatedAt.toISOString()
+          }
+        : null
+  });
+
+  const loadSuppressions = () =>
+    Promise.all([
+      prisma.prospectSuppression.findMany({
+        where: { workspaceId },
+        orderBy: { createdAt: "desc" },
+        take: SUPPRESSIONS_SHOWN,
+        select: { id: true, value: true, reason: true, createdAt: true }
+      }),
+      prisma.prospectSuppression.count({ where: { workspaceId } })
+    ]);
+  const suppressionForm = ([entries, total]: Awaited<ReturnType<typeof loadSuppressions>>) => (
+    <ProspectSuppressionForm
+      siteId={siteId}
+      entries={entries.map((row) => ({ id: row.id, value: row.value, reason: row.reason, createdAt: row.createdAt.toISOString() }))}
+      total={total}
+    />
+  );
+
   if (allowance.limit === 0) {
+    // Without the plan, an owner can still disconnect the mail server and manage suppressions (those actions allow it).
+    if (!isOwner) {
+      return (
+        <section className="space-y-8">
+          {header}
+          <ProspectsUpgradeNotice />
+        </section>
+      );
+    }
+    const [mail, suppressionData] = await Promise.all([
+      prisma.siteMailConnection.findFirst({ where: { siteProjectId: siteId, siteProject: { workspaceId } }, select: mailSelect }),
+      loadSuppressions()
+    ]);
     return (
       <section className="space-y-8">
         {header}
         <ProspectsUpgradeNotice />
+        <SiteMailConnectionForm siteId={siteId} isOwner {...mailProps(mail)} disconnectOnly />
+        {suppressionForm(suppressionData)}
       </section>
     );
   }
@@ -60,25 +122,12 @@ export default async function ProspectsSettingsPage({ params }: ProspectsSetting
           acknowledgedAt: true
         }
       },
-      // Never the encrypted password: only whether one is saved (below).
-      mailConnection: {
-        select: { host: true, port: true, username: true, fromName: true, fromAddress: true, replyTo: true, verifiedAt: true, passwordEncrypted: true }
-      }
+      mailConnection: { select: mailSelect }
     }
   });
   if (!site) return null;
 
-  const [suppressions, suppressionTotal] = isOwner
-    ? await Promise.all([
-        prisma.prospectSuppression.findMany({
-          where: { workspaceId },
-          orderBy: { createdAt: "desc" },
-          take: SUPPRESSIONS_SHOWN,
-          select: { id: true, value: true, reason: true, createdAt: true }
-        }),
-        prisma.prospectSuppression.count({ where: { workspaceId } })
-      ])
-    : [[], 0];
+  const suppressionData = isOwner ? await loadSuppressions() : null;
 
   const profile = site.prospectProfile;
   const initial: ProspectProfileValues = {
@@ -97,11 +146,6 @@ export default async function ProspectsSettingsPage({ params }: ProspectsSetting
     signature: profile?.signature ?? "",
     enabled: profile?.enabled ?? false
   };
-
-  const mail = site.mailConnection;
-  const sender = mail ? { fromName: mail.fromName, fromAddress: mail.fromAddress, verifiedAt: mail.verifiedAt?.toISOString() ?? null } : null;
-  const settings =
-    isOwner && mail ? { host: mail.host, port: mail.port, username: mail.username, replyTo: mail.replyTo, hasPassword: mail.passwordEncrypted.length > 0 } : null;
 
   return (
     <section className="space-y-8">
@@ -138,15 +182,9 @@ export default async function ProspectsSettingsPage({ params }: ProspectsSetting
         </section>
       )}
 
-      <SiteMailConnectionForm siteId={siteId} isOwner={isOwner} sender={sender} settings={settings} />
+      <SiteMailConnectionForm siteId={siteId} isOwner={isOwner} {...mailProps(site.mailConnection)} />
 
-      {isOwner ? (
-        <ProspectSuppressionForm
-          siteId={siteId}
-          entries={suppressions.map((row) => ({ id: row.id, value: row.value, reason: row.reason, createdAt: row.createdAt.toISOString() }))}
-          total={suppressionTotal}
-        />
-      ) : null}
+      {suppressionData ? suppressionForm(suppressionData) : null}
     </section>
   );
 }

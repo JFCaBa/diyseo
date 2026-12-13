@@ -348,6 +348,23 @@ test("a free-provider address that the AI does not confirm as the business stays
   assert.equal(row.countedAt, null);
 });
 
+test("an isolated assessment failure keeps a role email but never an unconfirmed free-provider address", { skip }, async () => {
+  const ws = await workspace();
+  const s = await site(ws);
+  const [free, role] = [d("freefail"), d("rolefail")];
+  const { deps } = fakes({
+    hits: (_q, page) => (page === 1 ? [hit(free), hit(role)] : []),
+    pages: { [`https://${free}/`]: "<p>pepe.garcia@gmail.com</p>", [`https://${role}/`]: `<p>info@${role}</p>` }
+    // No fake assessments: both throw (2 in a row, below the outage streak).
+  });
+  const result = await quietly(() => discover.runProspectingForSite(s, deps));
+  assert.notEqual(result.stoppedBy, "ai");
+  const freeRow = await prisma.prospect.findUniqueOrThrow({ where: { siteProjectId_domain: { siteProjectId: s, domain: free } } });
+  assert.deepEqual([freeRow.status, freeRow.reason, freeRow.email, freeRow.emailKind], ["AUTO_DISCARDED", "assessment_failed", null, null]);
+  const roleRow = await prisma.prospect.findUniqueOrThrow({ where: { siteProjectId_domain: { siteProjectId: s, domain: role } } });
+  assert.deepEqual([roleRow.status, roleRow.email, roleRow.emailKind], ["AUTO_DISCARDED", `info@${role}`, "own-domain-role"]);
+});
+
 test("a suppressed domain is never visited and a suppressed email is never assessed", { skip }, async () => {
   const ws = await workspace();
   const s = await site(ws);
@@ -392,35 +409,105 @@ test("the page cursor advances when a page only returns already-seen domains", {
   assert.deepEqual(profile.searchCursor, { "academia|Valencia": 3 });
 });
 
-test("the cursor stays on a page of mostly new domains and wraps to 1 after page 5", { skip }, async () => {
+test("the cursor stays on a page of mostly new domains when the run stops partway through it", { skip }, async () => {
+  const ws = await workspace();
+  const s = await site(ws, { dailyLimit: 1 });
+  const [first, second] = [d("first"), d("second")];
+  const { deps, searches } = fakes({
+    hits: () => [hit(first), hit(second)],
+    pages: { [`https://${first}/`]: `<p>info@${first}</p>` },
+    fit: { [`https://${first}/`]: assessment(90) }
+  });
+  const result = await discover.runProspectingForSite(s, deps);
+  assert.equal(result.stoppedBy, "daily");
+  assert.deepEqual(searches.map((c) => c.page), [1]);
+  const profile = await prisma.prospectProfile.findUniqueOrThrow({ where: { siteProjectId: s } });
+  assert.deepEqual(profile.searchCursor, { "academia|Valencia": 1 });
+});
+
+test("an empty page advances the cursor and page 5 wraps to 1", { skip }, async () => {
   const ws = await workspace();
   const s = await site(ws, { dailyLimit: 1, queries: ["a", "b"], searchCursor: { "b|Valencia": 5 } });
-  const { deps, searches } = fakes({
-    hits: (q) => (q === "a" ? [hit(d("fresh"))] : [])
-  });
+  const { deps, searches } = fakes({ hits: () => [] });
   await discover.runProspectingForSite(s, deps);
   assert.deepEqual(
     searches.map((c) => `${c.query}:${c.page}`),
     ["a:1", "b:5"]
   );
   const profile = await prisma.prospectProfile.findUniqueOrThrow({ where: { siteProjectId: s } });
-  assert.deepEqual(profile.searchCursor, { "a|Valencia": 1, "b|Valencia": 1 });
+  assert.deepEqual(profile.searchCursor, { "a|Valencia": 2, "b|Valencia": 1 });
+});
+
+test("a page of new domains fully processed in one run makes the next day's search ask for page 2", { skip }, async () => {
+  const ws = await workspace();
+  const s = await site(ws, { dailyLimit: 1 });
+  const [noMail, drafted] = [d("nomail"), d("drafted")];
+  const { deps, searches } = fakes({
+    hits: (_q, page) => (page === 1 ? [hit(noMail), hit(drafted)] : []),
+    pages: { [`https://${drafted}/`]: `<p>info@${drafted}</p>` },
+    fit: { [`https://${drafted}/`]: assessment(90) }
+  });
+  const first = await discover.runProspectingForSite(s, deps);
+  assert.equal(first.stoppedBy, "daily");
+  assert.deepEqual(searches.map((c) => c.page), [1]);
+  assert.deepEqual((await prisma.prospectProfile.findUniqueOrThrow({ where: { siteProjectId: s } })).searchCursor, { "academia|Valencia": 2 });
+
+  const tomorrow = new Date(Date.now() + DAY);
+  await prisma.prospectProfile.update({ where: { siteProjectId: s }, data: { runLeaseUntil: new Date(tomorrow.getTime() + DAY) } });
+  await discover.runProspectingForSite(s, { ...deps, now: () => tomorrow });
+  assert.equal(searches[1]?.page, 2);
+});
+
+test("a scoring ceiling already reached at run start stops by scoring with no search or visit", { skip }, async () => {
+  const ws = await workspace();
+  const s = await site(ws, { dailyLimit: 1 });
+  // Site ceiling = 3 x dailyLimit = 3 scorings today; none of them drafted, so the daily budget is untouched.
+  for (let i = 0; i < 3; i++) await prospect(s, ws, d(`full${i}`), { status: "AUTO_DISCARDED", scoredAt: new Date() });
+  await prospect(s, ws, d("queued"), { status: "QUEUED", source: "CSV" });
+  const { deps, searches, visits, assessed } = fakes({ hits: () => [hit(d("never"))] });
+  const result = await discover.runProspectingForSite(s, deps);
+  assert.equal(result.stoppedBy, "scoring");
+  assert.deepEqual([searches, visits, assessed], [[], [], []]);
+});
+
+test("the workspace scoring ceiling reached by another site stops a run at start", { skip }, async () => {
+  const { WORKSPACE_DAILY_SCORING } = await import("../lib/prospects/rules");
+  const ws = await workspace();
+  const other = await site(ws);
+  const s = await site(ws);
+  await prisma.prospect.createMany({
+    data: Array.from({ length: WORKSPACE_DAILY_SCORING }, (_, i) => ({
+      workspaceId: ws,
+      siteProjectId: other,
+      domain: d(`ws${i}`),
+      websiteUrl: `https://${d(`ws${i}`)}`,
+      name: "x",
+      source: "SEARCH" as const,
+      status: "AUTO_DISCARDED" as const,
+      unsubscribeToken: randomUUID(),
+      scoredAt: new Date()
+    }))
+  });
+  const { deps, searches, visits } = fakes({ hits: () => [hit(d("never"))] });
+  const result = await discover.runProspectingForSite(s, deps);
+  assert.equal(result.stoppedBy, "scoring");
+  assert.deepEqual([searches, visits], [[], []]);
 });
 
 test("an exhausted scoring ceiling deletes the just-created row and stops by scoring", { skip }, async () => {
   const ws = await workspace();
   const s = await site(ws, { dailyLimit: 1 });
-  // Ceiling = 3 x dailyLimit = 3 scorings today.
-  for (let i = 0; i < 3; i++) await prospect(s, ws, d(`scored${i}`), { status: "AUTO_DISCARDED", scoredAt: new Date() });
-  const late = d("late");
+  // Ceiling = 3 x dailyLimit = 3 scorings today: 2 already spent, the run's first candidate takes the last one.
+  for (let i = 0; i < 2; i++) await prospect(s, ws, d(`scored${i}`), { status: "AUTO_DISCARDED", scoredAt: new Date() });
+  const [low, late] = [d("low"), d("late")];
   const { deps, assessed } = fakes({
-    hits: () => [hit(late)],
-    pages: { [`https://${late}/`]: `<p>info@${late}</p>` },
-    fit: { [`https://${late}/`]: assessment(90) }
+    hits: () => [hit(low), hit(late)],
+    pages: { [`https://${low}/`]: `<p>info@${low}</p>`, [`https://${late}/`]: `<p>info@${late}</p>` },
+    fit: { [`https://${low}/`]: assessment(40), [`https://${late}/`]: assessment(90) }
   });
   const result = await discover.runProspectingForSite(s, deps);
   assert.equal(result.stoppedBy, "scoring");
-  assert.deepEqual(assessed, []);
+  assert.deepEqual(assessed, [`https://${low}/`]);
   assert.equal(await statusOf(s, late), null);
 });
 

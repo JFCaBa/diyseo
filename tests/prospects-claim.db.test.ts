@@ -331,6 +331,17 @@ async function quotaError(workspaceId: string, now: Date): Promise<{ code: strin
   }
 }
 
+test("a once-per-day reservation refuses a prospect scored today and allows one scored yesterday", { skip }, async () => {
+  const now = new Date();
+  const p = await prospect("pc_sb", "pc_wb", "once.pc-test.io", { scoredAt: new Date(now.getTime() - DAY) });
+  const input = { workspaceId: "pc_wb", siteProjectId: "pc_sb", prospectId: p.id, siteDailyCeiling: 100, oncePerDay: true };
+  assert.equal(await quota.reserveScoring(input, now), true);
+  assert.equal(await quota.reserveScoring(input, now), false);
+  assert.equal((await prisma.prospect.findUniqueOrThrow({ where: { id: p.id } })).scoredAt?.getTime(), now.getTime());
+  // Without oncePerDay (discovery) the same prospect can still be reserved.
+  assert.equal(await quota.reserveScoring({ ...input, oncePerDay: false }, now), true);
+});
+
 test("monthly prospect quota per plan", { skip }, async () => {
   const now = new Date();
   const lastMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1) - DAY);
@@ -400,6 +411,62 @@ test("unsubscribe during an SMTP send that is then rejected leaves no global row
   const values = ["info@rejected-inflight.pc-test.io", "rejected-inflight.pc-test.io"];
   assert.equal(await prisma.prospectSuppression.count({ where: { value: { in: values }, workspaceId: null } }), 0);
   assert.equal(await prisma.prospectSuppression.count({ where: { value: { in: values }, workspaceId: "pc_wa" } }), 2);
+});
+
+test("a rejected send of a prospect that unsubscribed in flight ends SUPPRESSED, not FAILED", { skip }, async () => {
+  const p = await prospect("pc_sa1", "pc_wa", "rejected-unsub.pc-test.io");
+  assert.deepEqual(await claim.claimProspectSend(claimInput(p, "Rejected unsub body", "ru1")), { ok: true });
+  assert.equal(await suppression.addUnsubscribe(p.unsubscribeToken), "done");
+  // Drop the workspace rows addUnsubscribe wrote, to see that the finish step writes them itself.
+  const values = ["info@rejected-unsub.pc-test.io", "rejected-unsub.pc-test.io"];
+  await prisma.prospectSuppression.deleteMany({ where: { value: { in: values } } });
+  assert.equal(await claim.finishProspectSend({ prospectId: p.id, siteProjectId: p.siteProjectId, attemptId: "ru1" }, { sent: false, error: "rejected" }), true);
+  const row = await prisma.prospect.findUniqueOrThrow({ where: { id: p.id } });
+  assert.equal(row.status, "SUPPRESSED");
+  assert.equal(row.attemptId, null);
+  assert.equal(row.error, null);
+  assert.equal(row.sentVia, null);
+  assert.equal(await prisma.prospectSentHash.count({ where: { workspaceId: "pc_wa", domain: "rejected-unsub.pc-test.io" } }), 0);
+  // Nothing was delivered: workspace rows only.
+  assert.equal(await prisma.prospectSuppression.count({ where: { value: { in: values }, workspaceId: null } }), 0);
+  assert.equal(await prisma.prospectSuppression.count({ where: { value: { in: values }, workspaceId: "pc_wa" } }), 2);
+});
+
+test("an UNKNOWN SMTP send retried after an unsubscribe ends SUPPRESSED with global rows", { skip }, async () => {
+  const p = await prospect("pc_sa1", "pc_wa", "retry-unsub.pc-test.io");
+  assert.deepEqual(await claim.claimProspectSend(claimInput(p, "Retry unsub body", "rt1")), { ok: true });
+  assert.equal(await suppression.addUnsubscribe(p.unsubscribeToken), "done");
+  assert.equal(await claim.resolveUnknownProspect({ prospectId: p.id, siteProjectId: p.siteProjectId, attemptId: "rt1" }, "retry", new Date(Date.now() + 6 * 60_000)), true);
+  const row = await prisma.prospect.findUniqueOrThrow({ where: { id: p.id } });
+  assert.equal(row.status, "SUPPRESSED");
+  assert.equal(row.attemptId, null);
+  assert.equal(row.error, null);
+  assert.equal(row.sentVia, null);
+  // The email may have gone out over SMTP, so the rows are global.
+  const values = ["info@retry-unsub.pc-test.io", "retry-unsub.pc-test.io"];
+  assert.equal(await prisma.prospectSuppression.count({ where: { value: { in: values }, workspaceId: null } }), 2);
+});
+
+test("an UNKNOWN manual send retried after an unsubscribe gets workspace rows only", { skip }, async () => {
+  const p = await prospect("pc_sc", "pc_wc", "retry-unsub-manual.pc-test.io");
+  assert.deepEqual(await claim.claimProspectSend({ ...claimInput(p, "Retry manual body", "rm1"), manual: true }), { ok: true });
+  assert.equal(await suppression.addUnsubscribe(p.unsubscribeToken), "done");
+  assert.equal(await claim.resolveUnknownProspect({ prospectId: p.id, siteProjectId: p.siteProjectId, attemptId: "rm1" }, "retry", new Date(Date.now() + 6 * 60_000)), true);
+  assert.equal((await prisma.prospect.findUniqueOrThrow({ where: { id: p.id } })).status, "SUPPRESSED");
+  const values = ["info@retry-unsub-manual.pc-test.io", "retry-unsub-manual.pc-test.io"];
+  assert.equal(await prisma.prospectSuppression.count({ where: { value: { in: values }, workspaceId: null } }), 0);
+  assert.equal(await prisma.prospectSuppression.count({ where: { value: { in: values }, workspaceId: "pc_wc" } }), 2);
+});
+
+test("reopening a REPLIED prospect clears repliedAt", { skip }, async () => {
+  const now = new Date();
+  const p = await prospect("pc_sa1", "pc_wa", "replied-reopen.pc-test.io");
+  await send(p, "Replied body.", new Date(now.getTime() - 40 * DAY));
+  await prisma.prospect.update({ where: { id: p.id }, data: { status: "REPLIED", repliedAt: new Date(now.getTime() - 35 * DAY) } });
+  assert.equal(await claim.reopenProspect({ prospectId: p.id, siteProjectId: p.siteProjectId, workspaceId: p.workspaceId }, now), "ok");
+  const row = await prisma.prospect.findUniqueOrThrow({ where: { id: p.id } });
+  assert.equal(row.status, "NEW");
+  assert.equal(row.repliedAt, null);
 });
 
 test("a manual claim resolved as sent stays MANUAL, so its token only suppresses inside the workspace", { skip }, async () => {

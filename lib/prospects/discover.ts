@@ -5,7 +5,7 @@ import type { AIGenerationService, ProspectAssessmentContext } from "@/lib/ai/ty
 import { prisma } from "@/lib/prisma";
 import { registrableDomain } from "@/lib/prospects/domain";
 import { extractEmails, pageText, selectBestEmail } from "@/lib/prospects/extract";
-import { assertProspectQuota, prospectAllowance, reserveScoring } from "@/lib/prospects/quota";
+import { assertProspectQuota, prospectAllowance, reserveScoring, scoringCeilingReached, utcDayStart } from "@/lib/prospects/quota";
 import {
   ASSESSMENT_FAILED_REASON,
   MAX_DAILY_LIMIT,
@@ -70,10 +70,6 @@ export function defaultDiscoverDeps(): DiscoverDeps {
   };
 }
 
-function dayStartUtc(now: Date): Date {
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-}
-
 function clampDailyLimit(value: number): number {
   return Math.min(Math.max(Math.trunc(value) || 1, 1), MAX_DAILY_LIMIT);
 }
@@ -93,6 +89,11 @@ function errorCode(error: unknown): string | undefined {
   if (!error || typeof error !== "object") return undefined;
   const code = (error as { code?: unknown; status?: unknown }).code ?? (error as { status?: unknown }).status;
   return typeof code === "string" || typeof code === "number" ? String(code) : undefined;
+}
+
+/** What may be logged about a provider error: its name and code, never its message. */
+export function errorLogFields(error: unknown): { name: string; code: string | undefined } {
+  return { name: error instanceof Error ? error.name : "unknown", code: errorCode(error) };
 }
 
 function isExcludedDomain(domain: string, excluded: string[]): boolean {
@@ -263,12 +264,11 @@ export async function processCandidate(hit: CandidateInput, ctx: CandidateContex
     );
   } catch (error) {
     // A provider or schema failure sets this candidate aside for good (its scoring is spent); the run goes on.
-    console.error("prospect_assessment_failed", {
-      name: error instanceof Error ? error.name : "unknown",
-      code: errorCode(error)
-    });
+    console.error("prospect_assessment_failed", errorLogFields(error));
     const signals: ProspectSignals = { matched: [], excluded: [] };
-    await update({ status: "AUTO_DISCARDED", reason: ASSESSMENT_FAILED_REASON, signals, email: best.email, emailKind: best.kind });
+    // An unconfirmed free-provider address (not a role) is never kept: it may be a person's own mailbox.
+    const keepEmail = best.kind === "free-provider-other" ? {} : { email: best.email, emailKind: best.kind };
+    await update({ status: "AUTO_DISCARDED", reason: ASSESSMENT_FAILED_REASON, signals, ...keepEmail });
     return "failed";
   }
 
@@ -356,13 +356,19 @@ export async function runProspectingForSite(siteId: string, deps: DiscoverDeps):
       return result;
     }
 
-    const dayStart = dayStartUtc(now);
+    const dayStart = utcDayStart(now);
     const dailyLimit = clampDailyLimit(profile.dailyLimit);
     // Drafts already made today (an earlier run, e.g. for a later CSV import) use up the same daily budget.
     const draftedToday = await db.prospect.count({ where: { siteProjectId: siteId, countedAt: { gte: dayStart } } });
     const budget = dailyLimit - draftedToday;
     if (budget <= 0) {
       result.stoppedBy = "daily";
+      return result;
+    }
+
+    // Today's scoring ceiling (site or workspace) already reached: no search or visit would lead to an AI call.
+    if (await scoringCeilingReached({ workspaceId: ctx.workspaceId, siteProjectId: siteId, siteDailyCeiling: siteScoringCeiling(profile.dailyLimit) }, now, db)) {
+      result.stoppedBy = "scoring";
       return result;
     }
 
@@ -482,16 +488,23 @@ export async function runProspectingForSite(siteId: string, deps: DiscoverDeps):
         const hits = await deps.search(pair.query, { location: pair.location, country: profile.country, language: profile.language, page });
         result.found += hits.length;
 
+        const advanced = page >= MAX_PAGE ? 1 : page + 1;
+        // If the run stops partway through this page, the stored cursor only moves on when the page was mostly
+        // known before it was processed.
         const domains = [...new Set(hits.map((h) => registrableDomain(h.url)).filter((x): x is string => Boolean(x)))];
         const seen = domains.length > 0 ? await db.prospect.count({ where: { siteProjectId: siteId, domain: { in: domains } } }) : 0;
         const mostlySeen = domains.length === 0 || seen >= SEEN_RATIO_TO_ADVANCE * domains.length;
-        runCursor[pair.key] = mostlySeen ? (page >= MAX_PAGE ? 1 : page + 1) : page;
+        runCursor[pair.key] = mostlySeen ? advanced : page;
         cursor = runCursor;
         nextPage.set(pair.key, page + 1);
 
-        for (const hit of hits) {
+        for (const [index, hit] of hits.entries()) {
           if (pastDeadline()) return result;
-          if (await tally(await processCandidate(hit, ctx, runDeps), hit.url)) return result;
+          const stop = await tally(await processCandidate(hit, ctx, runDeps), hit.url);
+          // The page's last hit was handled (a "daily" stop means it was drafted; a quota, scoring or AI stop gives
+          // the candidate back): every hit is now known, so a later run asks for the next page.
+          if (index === hits.length - 1 && (!stop || result.stoppedBy === "daily")) runCursor[pair.key] = advanced;
+          if (stop) return result;
         }
       }
       active = active.filter((pair) => (nextPage.get(pair.key) ?? 1) <= MAX_PAGE);
@@ -514,7 +527,7 @@ type DueSite = { id: string; siteProjectId: string; lastRunAt: Date | null };
  * plan or quota left can never hide a due site behind them.
  */
 async function* dueSites(now: Date): AsyncGenerator<DueSite> {
-  const dayStart = dayStartUtc(now);
+  const dayStart = utcDayStart(now);
   const quotaByWorkspace = new Map<string, boolean>();
 
   for (let offset = 0; ; offset += DUE_SCAN_PAGE) {

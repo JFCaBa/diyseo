@@ -196,6 +196,23 @@ test("regenerateProspectDraftAction reserves a scoring before the AI call and ma
   assert.match(body, /if \(!reserved\) return fail\(SCORING_LIMIT\);/);
 });
 
+test("regenerateProspectDraftAction allows one rewrite per prospect per UTC day, checked before the visit", async () => {
+  const body = await actionSource("regenerateProspectDraftAction");
+  const check = body.indexOf("if (prospect.scoredAt && prospect.scoredAt >= utcDayStart(now)) return fail(REWRITE_ONCE_PER_DAY);");
+  assert.ok(check > 0);
+  assert.ok(check < body.indexOf("await visitCandidate("));
+  assert.ok(check < body.indexOf(".assessProspect("));
+  assert.match(body, /oncePerDay: true/);
+});
+
+test("AI failures in the prospect actions log only the error name and code", async () => {
+  for (const name of ["suggestProspectProfileAction", "regenerateProspectDraftAction"]) {
+    const body = await actionSource(name);
+    assert.doesNotMatch(body, /error\.message/, name);
+    assert.match(body, /console\.error\("prospect_\w+_failed", errorLogFields\(error\)\);/, name);
+  }
+});
+
 test("sendProspectAction: a mail that cannot be built finishes the claim as not sent", async () => {
   const body = await actionSource("sendProspectAction");
   const build = body.slice(body.indexOf("buildOutgoingMail("));

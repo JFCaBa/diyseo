@@ -1,7 +1,7 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
-import { isFreeProvider } from "@/lib/prospects/domain";
+import { isFreeProvider, registrableDomain } from "@/lib/prospects/domain";
 import { lockWorkspace } from "@/lib/quota";
 
 type SuppressionDb = Pick<PrismaClient | Prisma.TransactionClient, "prospectSuppression">;
@@ -13,7 +13,8 @@ export function suppressionValuesFor(p: { email: string; domain: string }): stri
   const at = email.lastIndexOf("@");
   const emailDomain = at >= 0 ? email.slice(at + 1) : "";
   const values = [email, domain];
-  if (emailDomain && !isFreeProvider(emailDomain)) values.push(emailDomain);
+  // Never a bare public suffix (`com.co`): that would suppress every business under it.
+  if (emailDomain && !isFreeProvider(emailDomain) && registrableDomain(emailDomain) !== null) values.push(emailDomain);
   return [...new Set(values.filter(Boolean))];
 }
 

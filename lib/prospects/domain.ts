@@ -1,7 +1,19 @@
-const TWO_LEVEL_SUFFIXES = new Set([
-  "co.uk", "org.uk", "ac.uk", "gov.uk", "com.es", "org.es", "com.pt", "com.br",
-  "com.mx", "com.ar", "co.nz", "com.au", "co.za", "gouv.fr",
+/**
+ * Second-level labels that ccTLDs commonly use as public suffixes (`com.co`, `org.br`,
+ * `co.uk`). Under a 2-letter TLD, a host ending in one of these takes three labels.
+ */
+const CC_SECOND_LEVEL_LABELS = new Set([
+  "com", "net", "org", "gov", "gob", "edu", "ac", "co", "ltd", "plc", "adv", "nom",
+  "info", "biz", "me",
 ]);
+
+/** Two-label public suffixes the generic ccTLD rule does not cover. */
+const EXTRA_TWO_LEVEL_SUFFIXES = new Set(["gouv.fr"]);
+
+function isTwoLevelSuffix(secondLevel: string, tld: string): boolean {
+  if (EXTRA_TWO_LEVEL_SUFFIXES.has(`${secondLevel}.${tld}`)) return true;
+  return /^[a-z]{2}$/.test(tld) && CC_SECOND_LEVEL_LABELS.has(secondLevel);
+}
 
 export const FREE_PROVIDERS: ReadonlySet<string> = new Set([
   "gmail.com", "googlemail.com", "hotmail.com", "hotmail.es", "outlook.com", "outlook.es",
@@ -14,7 +26,10 @@ export function isFreeProvider(domain: string): boolean {
   return FREE_PROVIDERS.has(domain.trim().toLowerCase());
 }
 
-/** Registrable domain of a host or URL, lowercased, without `www.`; null for IPs or invalid input. */
+/**
+ * Registrable domain of a host or URL, lowercased, without `www.`; null for IPs, invalid
+ * input or a host that is only a public suffix (`com.co`).
+ */
 export function registrableDomain(hostOrUrl: string): string | null {
   const raw = (hostOrUrl ?? "").trim();
   if (!raw) return null;
@@ -31,9 +46,11 @@ export function registrableDomain(hostOrUrl: string): string | null {
   const labels = host.split(".");
   if (labels.length < 2 || labels.some((l) => !l)) return null;
   if (!/^[a-z0-9.-]+$/.test(host) && !host.includes("xn--")) return null;
-  const lastTwo = labels.slice(-2).join(".");
-  if (TWO_LEVEL_SUFFIXES.has(lastTwo)) {
+  const tld = labels[labels.length - 1];
+  const secondLevel = labels[labels.length - 2];
+  if (isTwoLevelSuffix(secondLevel, tld)) {
+    // Never return a bare public suffix such as `com.co`.
     return labels.length >= 3 ? labels.slice(-3).join(".") : null;
   }
-  return lastTwo;
+  return labels.slice(-2).join(".");
 }

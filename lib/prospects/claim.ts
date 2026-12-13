@@ -126,6 +126,14 @@ export async function finishProspectSend(
     if (!prospect) return false;
     if (outcome.sent) return recordSent(tx, where, prospect, outcome.at);
 
+    if (prospect.unsubscribedAt !== null) {
+      // Unsubscribed while in flight and nothing was delivered: workspace rows only, never back to FAILED.
+      const { count } = await tx.prospect.updateMany({ where, data: { status: "SUPPRESSED", error: null, attemptId: null, sentVia: null } });
+      if (count !== 1) return false;
+      await insertUnsubscribeRows(tx, prospect, { workspaceOnly: true });
+      return true;
+    }
+
     const { count } = await tx.prospect.updateMany({ where, data: { status: "FAILED", error: outcome.error, attemptId: null, sentVia: null } });
     return count === 1;
   });
@@ -151,6 +159,13 @@ export async function resolveUnknownProspect(
     const prospect = await lockedSending(tx, input.prospectId, where);
     if (!prospect) return false;
     if (outcome === "sent") return recordSent(tx, where, prospect, now);
+
+    if (prospect.unsubscribedAt !== null) {
+      // The email may have gone out, so the rows follow the stored channel (global for SMTP) before it is cleared.
+      await insertUnsubscribeRows(tx, prospect);
+      const { count } = await tx.prospect.updateMany({ where, data: { status: "SUPPRESSED", error: null, attemptId: null, sentVia: null } });
+      return count === 1;
+    }
 
     const { count } = await tx.prospect.updateMany({ where, data: { status: "FAILED", error: null, attemptId: null, sentVia: null } });
     return count === 1;
@@ -180,7 +195,7 @@ export async function reopenProspect(
     });
     if (last && last.sentAt > resendCutoff(now)) return "too_soon";
 
-    const { count } = await tx.prospect.updateMany({ where, data: { status: "NEW", attemptId: null, error: null, sentVia: null } });
+    const { count } = await tx.prospect.updateMany({ where, data: { status: "NEW", attemptId: null, error: null, sentVia: null, repliedAt: null } });
     return count === 1 ? "ok" : "not_sent";
   });
 }

@@ -1482,7 +1482,8 @@ export const en = {
     prospectSameText: "This exact text was already sent to this business. Change the message.",
     prospectNoVerifiedMail: "Connect and verify your mail server before sending.",
     mailSettingsChanged: "The mail settings changed during the test. Send a new test email.",
-    prospectScoringLimit: "Today's AI limit for prospects is reached, try again tomorrow."
+    prospectScoringLimit: "Today's AI limit for prospects is reached, try again tomorrow.",
+    prospectRewriteOncePerDay: "This draft was already written today. You can write a new one tomorrow."
   }
 } as const;
 

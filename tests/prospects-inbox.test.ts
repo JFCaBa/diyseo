@@ -122,3 +122,17 @@ test("the inbox UI: SMTP sending needs an absolute app URL, copying reports fail
   const mail = readFileSync("components/site-mail-connection-form.tsx", "utf8");
   assert.match(mail, /onClick=\{\(\) => setConfirmDisconnect\(false\)\}/);
 });
+
+test("without the plan, the settings page lets an owner disconnect mail and manage suppressions; members get only the notice", async () => {
+  const { readFileSync } = await import("node:fs");
+  const page = readFileSync("app/[siteId]/prospects/settings/page.tsx", "utf8");
+  const noPlan = page.slice(page.indexOf("if (allowance.limit === 0) {"), page.indexOf("const site = await prisma.siteProject.findFirst("));
+  assert.match(noPlan, /if \(!isOwner\) \{\s+return \(\s+<section className="space-y-8">\s+\{header\}\s+<ProspectsUpgradeNotice \/>\s+<\/section>\s+\);\s+\}/);
+  assert.match(noPlan, /<ProspectsUpgradeNotice \/>\s+<SiteMailConnectionForm siteId=\{siteId\} isOwner \{\.\.\.mailProps\(mail\)\} disconnectOnly \/>\s+\{suppressionForm\(suppressionData\)\}/);
+  assert.match(noPlan, /siteProject: \{ workspaceId \}/);
+
+  const form = readFileSync("components/site-mail-connection-form.tsx", "utf8");
+  // Disconnect-only hides the test button and the settings form (save and test need the plan).
+  assert.match(form, /\{disconnectOnly \? null : \(\s+<button type="button" className=\{secondary\} disabled=\{pending\} onClick=\{\(\) => run\(testMailConnectionAction,/);
+  assert.match(form, /\{disconnectOnly \? null : \(\s+<>\s+<p className="mt-2 text-xs text-slate-500">\{t\("prospects\.mail\.testHint"\)\}<\/p>\s+<form\s+key=\{settings\?\.updatedAt \?\? "disconnected"\}/);
+});

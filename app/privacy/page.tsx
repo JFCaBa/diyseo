@@ -69,6 +69,21 @@ export default function PrivacyPage() {
           </section>
 
           <section className="space-y-3">
+            <h2 className="text-xl font-semibold text-ink">Outreach mailboxes</h2>
+            <p className="text-base leading-8 text-slate-600">
+              If you connect a mailbox so DIYSEO can detect replies to your outreach emails, we read it read-only. We
+              read the headers of new messages in the inbox, and the text of the messages that answer an outreach email
+              you sent. We keep a snippet of up to 300 characters of each reply and delete it 180 days after the reply.
+              We send up to 2,000 characters of a reply to our AI provider to classify it. We never store full
+              messages.
+            </p>
+            <p className="text-base leading-8 text-slate-600">
+              As the sender of outreach emails, you are responsible for having a lawful basis to contact each
+              recipient.
+            </p>
+          </section>
+
+          <section className="space-y-3">
             <h2 className="text-xl font-semibold text-ink">Storage and retention</h2>
             <p className="text-base leading-8 text-slate-600">
               Data is stored in the application database and related hosting infrastructure used to run DIYSEO. We keep

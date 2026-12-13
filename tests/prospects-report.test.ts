@@ -81,3 +81,17 @@ test("angleCohorts counts interested (INTERESTED, INFO_REQUEST) and bounced amon
   assert.equal(cohorts[0].interested, 2);
   assert.equal(cohorts[0].bounced, 1);
 });
+
+test("angleCohorts counts interested only for rows with repliedAt", () => {
+  const sentAt = d("2026-12-10T00:00:00Z");
+  const cohorts = angleCohorts(
+    [
+      { ...row({ sentAt, repliedAt: sentAt }), replyClass: "INTERESTED", bouncedAt: null },
+      { ...row({ sentAt }), replyClass: "INTERESTED", bouncedAt: null },
+      { ...row({ sentAt }), replyClass: "INFO_REQUEST", bouncedAt: null }
+    ],
+    now
+  );
+  assert.equal(cohorts[0].interested, 1);
+  assert.equal(cohorts[0].replied, 1);
+});

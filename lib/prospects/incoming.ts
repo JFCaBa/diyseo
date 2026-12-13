@@ -38,13 +38,18 @@ export function parseHeaderBlock(raw: Buffer | string): Map<string, string> {
   return map;
 }
 
+/** `delivery-status`, or `global-delivery-status` for an SMTPUTF8 DSN (RFC 6533). */
+const REPORT_TYPE = /report-type\s*=\s*"?(?:global-)?delivery-status/i;
+const STATUS_PART_TYPES = ["message/delivery-status", "message/global-delivery-status"];
+const ORIGINAL_PART_TYPES = ["message/rfc822", "text/rfc822-headers", "message/global", "message/global-headers"];
+
 export function summarizeHeaders(item: RawHeaderItem): HeaderSummary {
   const headers = parseHeaderBlock(item.rawHeaders);
   const fromAddress = item.from ? item.from.trim().toLowerCase() || null : null;
   const references = parseMessageIdList([headers.get("in-reply-to") ?? "", headers.get("references") ?? ""]);
   const contentType = (headers.get("content-type") ?? "").toLowerCase();
   const reportBounce =
-    contentType.includes("multipart/report") && /report-type\s*=\s*"?delivery-status/.test(contentType);
+    contentType.includes("multipart/report") && REPORT_TYPE.test(contentType);
   const local = fromAddress?.split("@")[0] ?? "";
   return {
     uid: item.uid,
@@ -71,7 +76,7 @@ const STATUS_LINE = /^\s*Status:\s*([0-9])\.\d{1,3}\.\d{1,3}/im;
 const RECIPIENT_LINE = /^\s*(?:Final|Original)-Recipient:\s*(?:[^;\n]*;)?\s*<?([^\s<>;]+)>?/gim;
 const EMAIL = /[a-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z]{2,}/gi;
 
-/** The body of the message/delivery-status part of a multipart/report, read from the raw source. */
+/** The body of the message/(global-)delivery-status part of a multipart/report, read from the raw source. */
 function deliveryStatusPart(source: Buffer, contentType: string): string | null {
   const boundary = contentType.match(/boundary\s*=\s*(?:"([^"]+)"|([^\s;]+))/i);
   const b = boundary?.[1] ?? boundary?.[2];
@@ -81,7 +86,8 @@ function deliveryStatusPart(source: Buffer, contentType: string): string | null 
     const sep = part.indexOf("\n\n");
     if (sep < 0) continue;
     const headers = parseHeaderBlock(part.slice(0, sep).replace(/^\n/, ""));
-    if ((headers.get("content-type") ?? "").toLowerCase().startsWith("message/delivery-status")) {
+    const type = (headers.get("content-type") ?? "").toLowerCase();
+    if (STATUS_PART_TYPES.some((t) => type.startsWith(t))) {
       return part.slice(sep + 2);
     }
   }
@@ -98,7 +104,7 @@ export async function parseBounce(source: Buffer): Promise<BounceInfo | null> {
     const parsed = await simpleParser(source);
     const text = parsed.text ?? "";
     const rawType = parseHeaderBlock(source.subarray(0, 8192)).get("content-type") ?? "";
-    const isReport = /multipart\/report/i.test(rawType) && /report-type\s*=\s*"?delivery-status/i.test(rawType);
+    const isReport = /multipart\/report/i.test(rawType) && REPORT_TYPE.test(rawType);
     const local = (parsed.from?.value?.[0]?.address?.toLowerCase() ?? "").split("@")[0];
     const isDaemon = local === "mailer-daemon" || local === "postmaster";
 
@@ -113,7 +119,7 @@ export async function parseBounce(source: Buffer): Promise<BounceInfo | null> {
       recipients = recipientsOf(dsn);
       for (const att of parsed.attachments ?? []) {
         const type = att.contentType.toLowerCase();
-        if (type !== "message/rfc822" && type !== "text/rfc822-headers") continue;
+        if (!ORIGINAL_PART_TYPES.includes(type)) continue;
         ids.push(...parseMessageIdList(parseHeaderBlock(att.content).get("message-id") ?? ""));
       }
     } else if (isDaemon) {

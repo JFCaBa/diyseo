@@ -48,7 +48,7 @@ export type AngleCohort = {
   sent: number;
   replied: number;
   unsubscribed: number;
-  /** Replies classified INTERESTED or INFO_REQUEST. */
+  /** Replies (repliedAt set) classified INTERESTED or INFO_REQUEST. */
   interested: number;
   bounced: number;
   replyRate: number;
@@ -66,7 +66,7 @@ export function angleCohorts(rows: Array<Stamps & { angleId: string | null; repl
     entry.sent += 1;
     if (row.repliedAt) entry.replied += 1;
     if (row.unsubscribedAt) entry.unsubscribed += 1;
-    if (row.replyClass === "INTERESTED" || row.replyClass === "INFO_REQUEST") entry.interested += 1;
+    if (row.repliedAt && (row.replyClass === "INTERESTED" || row.replyClass === "INFO_REQUEST")) entry.interested += 1;
     if (row.bouncedAt) entry.bounced += 1;
     byAngle.set(row.angleId, entry);
   }

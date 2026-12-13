@@ -134,3 +134,18 @@ test("parseBounce collects every recipient of a multi-block DSN", async () => {
   assert.deepEqual(b.recipients, ["a@example.test", "b@example.test"]);
   assert.equal(b.finalRecipient, "a@example.test");
 });
+
+test("an SMTPUTF8 DSN (global-delivery-status) is read like a delivery-status report", async () => {
+  const eml = fx("dsn-5.1.1.eml")
+    .toString("utf8")
+    .replace("From: Mail Delivery System <MAILER-DAEMON@example.org>", "From: Relay <relay@example.org>")
+    .replace("report-type=delivery-status", "report-type=global-delivery-status")
+    .replace("Content-Type: message/delivery-status", "Content-Type: message/global-delivery-status");
+  const headerBlock = eml.split("\n\n")[0] + "\n\n";
+  assert.equal(summarizeHeaders(item(headerBlock, { from: "relay@example.org" })).maybeBounce, true);
+  const b = await parseBounce(Buffer.from(eml));
+  assert.ok(b);
+  assert.equal(b.permanent, true);
+  assert.deepEqual(b.originalMessageIds, ["<orig@example.com>"]);
+  assert.deepEqual(b.recipients, ["nobody@example.test"]);
+});

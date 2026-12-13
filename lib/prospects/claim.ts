@@ -202,7 +202,24 @@ export async function reopenProspect(
     });
     if (last && last.sentAt > resendCutoff(now)) return "too_soon";
 
-    const { count } = await tx.prospect.updateMany({ where, data: { status: "NEW", attemptId: null, error: null, repliedAt: null } });
+    // Clears the same reply fields as unmarking a reply (D7), so a reply to the new send is recorded, classified
+    // and purged like a first one. bouncedAt stays: a BOUNCED prospect is never reopened.
+    const { count } = await tx.prospect.updateMany({
+      where,
+      data: {
+        status: "NEW",
+        attemptId: null,
+        error: null,
+        repliedAt: null,
+        repliedVia: null,
+        replyMatch: null,
+        replySubject: null,
+        replySnippet: null,
+        replyClass: null,
+        replyClassifiedAt: null,
+        replyClassifyAttempts: 0
+      }
+    });
     return count === 1 ? "ok" : "not_sent";
   });
 }

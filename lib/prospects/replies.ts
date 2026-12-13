@@ -179,8 +179,14 @@ export async function readRepliesForSite(claim: MailboxClaim, deps: RepliesRunDe
     } else {
       // Reset path (first read or a new UIDVALIDITY): an old cursor is never valid for the new one.
       cursor = { uidValidity: reader.uidValidity, lastUid: null };
-      const first = await prisma.prospectSentMessage.aggregate({ where: { prospect: { siteProjectId: siteId } }, _min: { sentAt: true } });
-      const firstSent = first._min.sentAt;
+      // The site's first SMTP send: from ProspectSentMessage, or from the prospect itself for sends made before
+      // ProspectSentMessage existed. The earlier of the two.
+      const [firstMessage, firstProspect] = await Promise.all([
+        prisma.prospectSentMessage.aggregate({ where: { prospect: { siteProjectId: siteId, workspaceId } }, _min: { sentAt: true } }),
+        prisma.prospect.aggregate({ where: { siteProjectId: siteId, workspaceId, sentVia: "SMTP", sentAt: { not: null } }, _min: { sentAt: true } })
+      ]);
+      const sends = [firstMessage._min.sentAt, firstProspect._min.sentAt].filter((d): d is Date => d !== null);
+      const firstSent = sends.length ? new Date(Math.min(...sends.map((d) => d.getTime()))) : null;
       if (!firstSent) {
         // Nothing was ever sent over SMTP: no message so far can be a reply. Start after the current last UID.
         cursor.lastUid = Number.isFinite(reader.uidNext) ? Math.max(reader.uidNext - 1, 0) : null;
@@ -198,10 +204,11 @@ export async function readRepliesForSite(claim: MailboxClaim, deps: RepliesRunDe
       return result;
     }
 
+    const ownAddress = connection.fromAddress.trim().toLowerCase();
     for (const item of [...items].sort((a, b) => a.uid - b.uid)) {
       if (pastDeadline()) break;
       try {
-        await processItem(item, reader, claim, classifyDeps, now, result, pastDeadline);
+        await processItem(item, reader, claim, ownAddress, classifyDeps, now, result, pastDeadline);
       } catch (error) {
         result.error = errorCode(error);
         console.error(`[prospect-replies] Message failed for site ${siteId}: ${describeError(error)}`);
@@ -246,6 +253,7 @@ async function processItem(
   item: RawHeaderItem,
   reader: MailboxReader,
   claim: MailboxClaim,
+  ownAddress: string,
   classifyDeps: ClassifyDeps,
   now: Date,
   result: RepliesRunResult,
@@ -253,6 +261,8 @@ async function processItem(
 ): Promise<void> {
   const { siteId, workspaceId } = claim;
   const h = summarizeHeaders(item);
+  // The user's own message (a copy in INBOX, a follow-up in the thread): processed, never a reply.
+  if (h.fromAddress && h.fromAddress === ownAddress) return;
   // A missing INTERNALDATE (epoch 0) cannot be placed in a reply window.
   if (h.arrivedAt.getTime() === 0) return;
   if (h.autoReply && !h.maybeBounce) return;

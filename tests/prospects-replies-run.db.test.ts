@@ -477,3 +477,62 @@ test("with no SMTP send and a non-numeric uidNext, the cursor is stored as null"
   assert.equal(c.imapUidValidity, "7");
   assert.equal(c.imapLastUid, null);
 });
+
+test("the first read starts from an SMTP send made before ProspectSentMessage existed, the earlier of the two", { skip }, async () => {
+  await site("rr_s20");
+  const legacy = new Date("2026-11-20T10:00:00Z");
+  await prisma.prospect.create({
+    data: {
+      workspaceId: WS,
+      siteProjectId: "rr_s20",
+      domain: "legacy.rr-test.example",
+      websiteUrl: "https://legacy.rr-test.example",
+      name: "legacy",
+      email: "info@legacy.rr-test.example",
+      source: "SEARCH",
+      status: "SENT",
+      sentAt: legacy,
+      sentVia: "SMTP",
+      unsubscribeToken: randomUUID()
+    }
+  });
+  // A MANUAL send earlier still does not count.
+  await prisma.prospect.create({
+    data: {
+      workspaceId: WS,
+      siteProjectId: "rr_s20",
+      domain: "manual.rr-test.example",
+      websiteUrl: "https://manual.rr-test.example",
+      name: "manual",
+      email: "info@manual.rr-test.example",
+      source: "SEARCH",
+      status: "SENT",
+      sentAt: new Date("2026-11-10T10:00:00Z"),
+      sentVia: "MANUAL",
+      unsubscribeToken: randomUUID()
+    }
+  });
+  const only = fakeReader("1", []);
+  await r.readRepliesForSite(claimOf("rr_s20"), deps(only.reader).deps);
+  assert.equal(only.calls[0], `since:${legacy.toISOString()}`);
+
+  // With a later ProspectSentMessage too, the earlier legacy send still wins.
+  await prospect("rr_s20", "new@rr-new.example");
+  await prisma.siteMailConnection.update({ where: { siteProjectId: "rr_s20" }, data: { imapUidValidity: null, imapLastUid: null, imapLeaseUntil: LEASE } });
+  const both = fakeReader("1", []);
+  await r.readRepliesForSite(claimOf("rr_s20"), deps(both.reader).deps);
+  assert.equal(both.calls[0], `since:${legacy.toISOString()}`);
+});
+
+test("a message from the connection's own address is skipped as processed, never recorded as a reply", { skip }, async () => {
+  await site("rr_s21", { imapUidValidity: "100", imapLastUid: 0 });
+  const p = await prospect("rr_s21", "ana@rr-own.example");
+  const own = fixture("reply-plain.eml", { "<orig@example.com>": p.messageId, "ana@example.org": "Sales@RR-Test.example" });
+  const d = deps(fakeReader("100", [{ uid: 1, eml: own }]).reader);
+  const res = await r.readRepliesForSite(claimOf("rr_s21"), d.deps);
+  assert.equal(res.read, 1);
+  assert.equal(res.replies, 0);
+  assert.deepEqual(d.classified, []);
+  assert.equal((await prisma.prospect.findUniqueOrThrow({ where: { id: p.id } })).status, "SENT");
+  assert.equal((await conn("rr_s21")).imapLastUid, 1);
+});

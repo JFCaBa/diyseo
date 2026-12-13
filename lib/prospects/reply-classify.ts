@@ -36,7 +36,7 @@ export async function classifyReply(
   now: Date
 ): Promise<"classified" | "capped" | "failed" | "skipped"> {
   const scope = { id: input.prospectId, workspaceId: input.workspaceId };
-  const open = { ...scope, replyClass: null, replyClassifyAttempts: { lt: CLASSIFY_MAX_ATTEMPTS } };
+  const open = { ...scope, repliedAt: { not: null }, replyClass: null, replyClassifyAttempts: { lt: CLASSIFY_MAX_ATTEMPTS } };
   const current = await prisma.prospect.findFirst({
     where: open,
     select: { replyClassifyAttempts: true }
@@ -63,7 +63,8 @@ export async function classifyReply(
   return prisma.$transaction(async (tx) => {
     await lockWorkspace(tx, input.workspaceId);
     const done = await tx.prospect.updateMany({
-      where: { ...scope, replyClass: null },
+      // Still a reply: unmarking or "write again" during the AI call clears repliedAt, and then no class is stored.
+      where: { ...scope, repliedAt: { not: null }, replyClass: null },
       data: { replyClass, replyClassifiedAt: now }
     });
     if (done.count === 0) return "skipped" as const;
@@ -78,8 +79,9 @@ export async function classifyReply(
 }
 
 /**
- * Retries failed classifications from the stored subject and snippet (the full text is never stored). `shouldStop`
- * (the caller's deadline) is checked before the first call and between prospects.
+ * Retries failed classifications (IMAP replies and IMAP-enriched manual ones) from the stored subject and snippet
+ * (the full text is never stored). `shouldStop` (the caller's deadline) is checked before the first call and between
+ * prospects.
  */
 export async function classifyPending(
   siteId: string,
@@ -94,7 +96,9 @@ export async function classifyPending(
     where: {
       siteProjectId: siteId,
       workspaceId,
-      repliedVia: "IMAP",
+      // IMAP replies, and manual replies the mailbox read enriched with a snippet.
+      repliedVia: { in: ["IMAP", "MANUAL"] },
+      repliedAt: { not: null },
       replyClass: null,
       replyClassifyAttempts: { lt: CLASSIFY_MAX_ATTEMPTS },
       replySnippet: { not: null }
@@ -113,7 +117,7 @@ export async function classifyPending(
 /** The user sets the class by hand. Never suppresses. */
 export async function setReplyClass(input: { siteId: string; workspaceId: string; prospectId: string; replyClass: ReplyClassValue }): Promise<boolean> {
   const done = await prisma.prospect.updateMany({
-    where: { id: input.prospectId, siteProjectId: input.siteId, workspaceId: input.workspaceId, status: { in: ["SENT", "REPLIED"] } },
+    where: { id: input.prospectId, siteProjectId: input.siteId, workspaceId: input.workspaceId, status: { in: ["SENT", "REPLIED"] }, repliedAt: { not: null } },
     data: { replyClass: input.replyClass, replyClassifiedAt: new Date() }
   });
   return done.count > 0;

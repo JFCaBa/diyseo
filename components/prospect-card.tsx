@@ -35,6 +35,8 @@ export type ProspectView = {
   sentAt: string | null;
   sentVia: string | null;
   canWriteAgain: boolean;
+  /** The outreach angle the draft was written with (may be archived), or null. */
+  angle: { id: string; name: string } | null;
   /** Only set for drafts when the site has no verified mail connection: the footer link of a manual send. */
   unsubscribeUrl: string | null;
 };
@@ -49,6 +51,8 @@ type Props = {
   prospect: ProspectView;
   sender: ProspectSender;
   manual: ManualSending;
+  /** The site's active angles. */
+  angles: Array<{ id: string; name: string }>;
 };
 
 const btn = "inline-flex items-center justify-center rounded-2xl px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50";
@@ -97,7 +101,7 @@ function StatusBadge({ status }: { status: DisplayStatus }) {
   return <span className={`rounded-full px-3 py-1 text-xs font-semibold ${styles[status]}`}>{text[status]}</span>;
 }
 
-export function ProspectCard({ siteId, prospect, sender, manual }: Props) {
+export function ProspectCard({ siteId, prospect, sender, manual, angles }: Props) {
   const t = useT();
   const locale = useLocale();
   const localizeMessage = useLocalizeMessage();
@@ -109,6 +113,9 @@ export function ProspectCard({ siteId, prospect, sender, manual }: Props) {
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [confirming, setConfirming] = useState<null | "send" | "manual" | "rewrite" | "notSent">(null);
   const [pending, startTransition] = useTransition();
+  const currentAngleId = angles.some((a) => a.id === prospect.angle?.id) ? (prospect.angle?.id ?? "") : (angles[0]?.id ?? "");
+  const [angleId, setAngleId] = useState(currentAngleId);
+  useEffect(() => setAngleId(currentAngleId), [currentAngleId]);
 
   const editable = (prospect.status === "NEW" || prospect.status === "FAILED") && Boolean(prospect.email);
   const dirty = subject !== prospect.subject || body !== prospect.body;
@@ -142,6 +149,9 @@ export function ProspectCard({ siteId, prospect, sender, manual }: Props) {
         <div className="flex flex-wrap items-center gap-2">
           {prospect.fit !== null ? (
             <span className="rounded-full bg-mist px-3 py-1 text-xs font-semibold text-ink">{t("prospects.card.fit", { fit: prospect.fit })}</span>
+          ) : null}
+          {prospect.angle ? (
+            <span className="rounded-full bg-mist px-3 py-1 text-xs font-semibold text-ink">{t("prospects.card.angle", { name: prospect.angle.name })}</span>
           ) : null}
           <StatusBadge status={prospect.status} />
         </div>
@@ -278,7 +288,26 @@ export function ProspectCard({ siteId, prospect, sender, manual }: Props) {
           confirming === "rewrite" ? (
             <>
               <span className="text-sm text-ink">{t("prospects.card.rewriteConfirm")}</span>
-              <button type="button" className={secondary} disabled={pending} onClick={() => run(regenerateProspectDraftAction, {}, t("prospects.card.rewritten"))}>
+              {angles.length > 0 ? (
+                <select
+                  aria-label={t("prospects.card.angleSelect")}
+                  value={angleId}
+                  onChange={(e) => setAngleId(e.target.value)}
+                  className="rounded-2xl border border-line bg-white px-3 py-2 text-sm"
+                >
+                  {angles.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+              <button
+                type="button"
+                className={secondary}
+                disabled={pending}
+                onClick={() => run(regenerateProspectDraftAction, angles.length > 0 ? { angleId } : {}, t("prospects.card.rewritten"))}
+              >
                 {pending ? t("prospects.card.writing") : t("prospects.card.yesRewrite")}
               </button>
               <button type="button" className={secondary} onClick={() => setConfirming(null)}>

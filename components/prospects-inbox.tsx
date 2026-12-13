@@ -18,6 +18,8 @@ type Props = {
   unknown: number;
   sender: ProspectSender;
   manual: ManualSending;
+  /** The site's active angles (the rewrite selector). */
+  angles: Array<{ id: string; name: string }>;
   /** Prospecting is set up and acknowledged for the site (the CSV import needs it). */
   ready: boolean;
   /** Only the owner can import a CSV list. */
@@ -65,7 +67,7 @@ function CsvImport({ siteId }: { siteId: string }) {
   );
 }
 
-export function ProspectsInbox({ siteId, lists, counts, queued, unknown, sender, manual, ready, canImport }: Props) {
+export function ProspectsInbox({ siteId, lists, counts, queued, unknown, sender, manual, angles, ready, canImport }: Props) {
   const t = useT();
   const router = useRouter();
   const [tab, setTab] = useState<InboxTab>("review");
@@ -128,7 +130,7 @@ export function ProspectsInbox({ siteId, lists, counts, queued, unknown, sender,
       ) : (
         <div className="grid gap-4">
           {list.map((prospect) => (
-            <ProspectCard key={prospect.id} siteId={siteId} prospect={prospect} sender={sender} manual={manual} />
+            <ProspectCard key={prospect.id} siteId={siteId} prospect={prospect} sender={sender} manual={manual} angles={angles} />
           ))}
         </div>
       )}

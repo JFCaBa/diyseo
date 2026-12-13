@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { canWriteAgain, inboxTab, reportSince, sortForReview, topMatchedSignals } from "@/lib/prospects/inbox";
+import { angleViewOf, canWriteAgain, inboxTab, reportSince, sortForReview, topMatchedSignals } from "@/lib/prospects/inbox";
 import { MAILTO_MAX_LENGTH, manualEmailClipboard, manualEmailText, prospectMailto } from "@/lib/prospects/mailto";
 
 const DAY = 24 * 60 * 60_000;
@@ -150,4 +150,11 @@ test("without the plan, the settings page lets an owner disconnect mail and mana
   // Disconnect-only hides the test button and the settings form (save and test need the plan).
   assert.match(form, /\{disconnectOnly \? null : \(\s+<button type="button" className=\{secondary\} disabled=\{pending\} onClick=\{\(\) => run\(testMailConnectionAction,/);
   assert.match(form, /\{disconnectOnly \? null : \(\s+<>\s+<p className="mt-2 text-xs text-slate-500">\{t\("prospects\.mail\.testHint"\)\}<\/p>\s+<form\s+key=\{settings\?\.updatedAt \?\? "disconnected"\}/);
+});
+
+test("angleViewOf returns the angle or null", () => {
+  const names = new Map([["a1", "Price"]]);
+  assert.deepEqual(angleViewOf("a1", names), { id: "a1", name: "Price" });
+  assert.equal(angleViewOf(null, names), null);
+  assert.equal(angleViewOf("gone", names), null);
 });

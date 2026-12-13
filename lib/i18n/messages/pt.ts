@@ -1092,6 +1092,8 @@ export const pt: Messages = {
     },
     card: {
       fit: "Encaixe {fit}/100",
+      angle: "Abordagem: {name}",
+      angleSelect: "Abordagem",
       size: "Dimensão: {size}",
       subject: "Assunto",
       message: "Mensagem",

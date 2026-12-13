@@ -1091,6 +1091,8 @@ export const en = {
     },
     card: {
       fit: "Fit {fit}/100",
+      angle: "Angle: {name}",
+      angleSelect: "Angle",
       size: "Size: {size}",
       subject: "Subject",
       message: "Message",

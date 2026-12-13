@@ -32,6 +32,13 @@ export function sortForReview<T extends { status: DisplayStatus }>(items: T[]): 
     .map(({ item }) => item);
 }
 
+/** The angle a prospect was written with, or null when it has none or the id is unknown. */
+export function angleViewOf(angleId: string | null, names: Map<string, string>): { id: string; name: string } | null {
+  if (!angleId) return null;
+  const name = names.get(angleId);
+  return name === undefined ? null : { id: angleId, name };
+}
+
 const DAY_MS = 24 * 60 * 60_000;
 
 /** "Write again" is offered on a sent or replied prospect once its last send is RESEND_AFTER_DAYS old (the action re-checks the whole workspace). */

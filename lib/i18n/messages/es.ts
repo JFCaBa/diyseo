@@ -1091,6 +1091,8 @@ export const es: Messages = {
     },
     card: {
       fit: "Encaje {fit}/100",
+      angle: "Enfoque: {name}",
+      angleSelect: "Enfoque",
       size: "Tamaño: {size}",
       subject: "Asunto",
       message: "Mensaje",

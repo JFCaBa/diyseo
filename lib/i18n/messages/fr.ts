@@ -1088,6 +1088,8 @@ export const fr: Messages = {
     },
     card: {
       fit: "Adéquation {fit}/100",
+      angle: "Angle : {name}",
+      angleSelect: "Angle",
       size: "Taille : {size}",
       subject: "Objet",
       message: "Message",

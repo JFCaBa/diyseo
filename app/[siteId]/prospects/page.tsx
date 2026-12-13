@@ -9,7 +9,7 @@ import { getT, getUiLocale } from "@/lib/i18n/server";
 import { formatNumber } from "@/lib/i18n/translate";
 import { prisma } from "@/lib/prisma";
 import { footerLang } from "@/lib/prospects/footer";
-import { canWriteAgain, INBOX_TABS, sortForReview, TAB_STATUSES, type InboxTab } from "@/lib/prospects/inbox";
+import { angleViewOf, canWriteAgain, INBOX_TABS, sortForReview, TAB_STATUSES, type InboxTab } from "@/lib/prospects/inbox";
 import { isAbsoluteAppOrigin, unsubscribePageUrl } from "@/lib/prospects/outgoing";
 import { prospectAllowance } from "@/lib/prospects/quota";
 import { ASSESSMENT_FAILED_REASON, effectiveProspectStatus, UNKNOWN_AFTER_MS } from "@/lib/prospects/rules";
@@ -37,7 +37,8 @@ const SELECT = {
   sentAt: true,
   sentVia: true,
   updatedAt: true,
-  unsubscribeToken: true
+  unsubscribeToken: true,
+  angleId: true
 } as const;
 
 export default async function ProspectsPage({ params }: ProspectsPageProps) {
@@ -66,7 +67,12 @@ export default async function ProspectsPage({ params }: ProspectsPageProps) {
   const now = new Date();
   const scope = { workspaceId, siteProjectId: siteId };
   const site = { siteProjectId: siteId, siteProject: { workspaceId } };
-  const [profile, connection, grouped, unknown, inFlight, ...tabLists] = await Promise.all([
+  const [angleRows, profile, connection, grouped, unknown, inFlight, ...tabLists] = await Promise.all([
+    prisma.prospectAngle.findMany({
+      where: site,
+      orderBy: { position: "asc" },
+      select: { id: true, name: true, archivedAt: true }
+    }),
     prisma.prospectProfile.findFirst({ where: site, select: { enabled: true, acknowledgedAt: true, signature: true, language: true } }),
     prisma.siteMailConnection.findFirst({ where: site, select: { fromName: true, fromAddress: true, verifiedAt: true } }),
     prisma.prospect.groupBy({ by: ["status"], where: scope, _count: { _all: true } }),
@@ -96,6 +102,9 @@ export default async function ProspectsPage({ params }: ProspectsPageProps) {
   // Without a verified mailbox the member sends from their own mail app; the footer link still needs the app URL.
   const manual = ready && profile && !sender && isAbsoluteAppOrigin(appOrigin) ? { signature: profile.signature, lang: footerLang(profile.language) } : null;
 
+  const angleNames = new Map(angleRows.map((a) => [a.id, a.name]));
+  const activeAngles = angleRows.filter((a) => !a.archivedAt).map((a) => ({ id: a.id, name: a.name }));
+
   const toView = (p: (typeof inFlight)[number]): ProspectView => {
     const status = effectiveProspectStatus(p, now);
     const draft = status === "NEW" || status === "FAILED";
@@ -114,6 +123,7 @@ export default async function ProspectsPage({ params }: ProspectsPageProps) {
       sentAt: p.sentAt?.toISOString() ?? null,
       sentVia: p.sentVia,
       canWriteAgain: canWriteAgain({ status, sentAt: p.sentAt }, now),
+      angle: angleViewOf(p.angleId, angleNames),
       // The token only leaves the server for a manual send of a draft.
       unsubscribeUrl: manual && draft ? unsubscribePageUrl(appOrigin, p.unsubscribeToken) : null
     };
@@ -158,7 +168,7 @@ export default async function ProspectsPage({ params }: ProspectsPageProps) {
         </div>
       ) : null}
 
-      <ProspectsInbox siteId={siteId} lists={byTab} counts={counts} queued={queued} unknown={unknown} sender={sender} manual={manual} ready={ready} canImport={isOwner} />
+      <ProspectsInbox siteId={siteId} lists={byTab} counts={counts} queued={queued} unknown={unknown} sender={sender} manual={manual} angles={activeAngles} ready={ready} canImport={isOwner} />
     </section>
   );
 }

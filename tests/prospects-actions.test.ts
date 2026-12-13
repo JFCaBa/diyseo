@@ -146,8 +146,10 @@ test("buildOutgoingMail appends the signature and footer link, and sets the one-
     { email: "info@academiax.es", subject: "Una idea", body: "Hola, he visto vuestra web.", unsubscribeToken: "tok_123" },
     { signature: "Jose\nDIYSEO" },
     "https://app.diyseo.online",
-    "es"
+    "es",
+    "<m1@example.com>"
   );
+  assert.equal(mail.messageId, "<m1@example.com>");
   assert.equal(mail.to, "info@academiax.es");
   assert.equal(mail.subject, "Una idea");
   assert.ok(mail.text.startsWith("Hola, he visto vuestra web.\n\nJose\nDIYSEO\n\n-- \n"));
@@ -248,7 +250,7 @@ test("sendProspectAction: a mail that cannot be built finishes the claim as not 
   const body = await actionSource("sendProspectAction");
   const build = body.slice(body.indexOf("buildOutgoingMail("));
   const guarded = build.slice(0, build.indexOf("await sendMail("));
-  assert.match(body, /try \{\n\s+mail = buildOutgoingMail\(/);
+  assert.match(body, /try \{\n[\s\S]*?newMessageId\([\s\S]*?mail = buildOutgoingMail\(/);
   assert.match(guarded, /catch \{[\s\S]*await finishProspectSend\(mine, \{ sent: false, error: RETRY \}\);[\s\S]*return fail\(RETRY\);/);
 });
 

@@ -403,3 +403,15 @@ test("session: a refused DATA command is rejected and no body is sent", async ()
   assert.equal(outcome, "rejected");
   assert.ok(!transcript.includes("<body>"));
 });
+
+test("the Message-ID is handed to the transport message", async () => {
+  const d = deps();
+  await sendMail(settings, { ...mail, messageId: "<m1@example.com>" }, d.deps);
+  assert.equal(d.calls[0].message.messageId, "<m1@example.com>");
+});
+
+test("without a Message-ID the transport message has none of its own", async () => {
+  const d = deps();
+  await sendMail(settings, mail, d.deps);
+  assert.equal("messageId" in d.calls[0].message, false);
+});

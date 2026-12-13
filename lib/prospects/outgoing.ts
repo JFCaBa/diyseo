@@ -24,9 +24,11 @@ export function buildOutgoingMail(
   prospect: { email: string; subject: string; body: string; unsubscribeToken: string },
   profile: { signature: string },
   appOrigin: string,
-  lang: FooterLang
+  lang: FooterLang,
+  messageId: string
 ): OutgoingMail {
   return {
+    messageId,
     to: prospect.email,
     subject: prospect.subject,
     text: composeEmail({

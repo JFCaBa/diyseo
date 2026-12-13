@@ -23,7 +23,7 @@ export type SmtpSettings = {
   replyTo?: string | null;
 };
 
-export type OutgoingMail = { to: string; subject: string; text: string; headers?: Record<string, string> };
+export type OutgoingMail = { to: string; subject: string; text: string; headers?: Record<string, string>; messageId?: string };
 
 /**
  * `rejected`: the email was certainly not sent (any failure before the message
@@ -222,6 +222,7 @@ export async function sendMail(settings: SmtpSettings, mail: OutgoingMail, deps:
   };
   if (settings.replyTo) message.replyTo = settings.replyTo;
   if (mail.headers) message.headers = mail.headers;
+  if (mail.messageId) message.messageId = mail.messageId;
 
   let result: { accepted: string[] };
   try {

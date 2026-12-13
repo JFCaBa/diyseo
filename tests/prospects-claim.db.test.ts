@@ -544,3 +544,31 @@ test("two concurrent drafts at the monthly limit - 1: exactly one is counted", {
   assert.equal(rejected.reason.code, "prospectsExhausted");
   assert.deepEqual(await quota.prospectAllowance("pc_wq_race", now), { limit: 100, used: 100 });
 });
+
+test("an SMTP send with a Message-ID records exactly one history row at the send time", { skip }, async () => {
+  const p = await prospect("pc_sa1", "pc_wa", "pr-smtp.pc-test.io", { messageId: "<pr_m1@example.com>" });
+  assert.deepEqual(await claim.claimProspectSend(claimInput(p, "Msg body", "pr_a1")), { ok: true });
+  const at = new Date(Date.now() - 12_345);
+  assert.equal(await claim.finishProspectSend({ prospectId: p.id, siteProjectId: p.siteProjectId, attemptId: "pr_a1" }, { sent: true, via: "SMTP", at }), true);
+  const rows = await prisma.prospectSentMessage.findMany({ where: { prospectId: p.id } });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].messageId, "<pr_m1@example.com>");
+  assert.equal(rows[0].sentAt.getTime(), at.getTime());
+});
+
+test("a MANUAL send creates no history row", { skip }, async () => {
+  const p = await prospect("pc_sa1", "pc_wa", "pr-manual.pc-test.io", { messageId: "<pr_m2@example.com>" });
+  assert.deepEqual(await claim.claimProspectSend({ ...claimInput(p, "Msg manual", "pr_a2"), manual: true }), { ok: true });
+  assert.equal(await claim.finishProspectSend({ prospectId: p.id, siteProjectId: p.siteProjectId, attemptId: "pr_a2" }, { sent: true, via: "MANUAL", at: new Date() }), true);
+  assert.equal(await prisma.prospectSentMessage.count({ where: { prospectId: p.id } }), 0);
+});
+
+test("resolving an UNKNOWN SMTP send as sent creates the history row", { skip }, async () => {
+  const p = await prospect("pc_sa1", "pc_wa", "pr-unknown.pc-test.io", { messageId: "<pr_m3@example.com>" });
+  assert.deepEqual(await claim.claimProspectSend(claimInput(p, "Msg unknown", "pr_a3")), { ok: true });
+  const input = { prospectId: p.id, siteProjectId: p.siteProjectId, attemptId: "pr_a3" };
+  assert.equal(await claim.resolveUnknownProspect(input, "sent", new Date(Date.now() + 6 * 60_000)), true);
+  const rows = await prisma.prospectSentMessage.findMany({ where: { prospectId: p.id } });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].messageId, "<pr_m3@example.com>");
+});

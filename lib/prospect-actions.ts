@@ -13,6 +13,7 @@ import { parseProspectCsv, queueCsvRows } from "@/lib/prospects/csv";
 import { activeAngles, saveProfileAngles } from "@/lib/prospects/angles-db";
 import { buildAssessmentContext, errorLogFields, loadCandidateContext, siteScoringCeiling } from "@/lib/prospects/discover";
 import { footerLang } from "@/lib/prospects/footer";
+import { newMessageId } from "@/lib/prospects/reply-rules";
 import { buildOutgoingMail, isAbsoluteAppOrigin } from "@/lib/prospects/outgoing";
 import { profileSiteDefaults } from "@/lib/prospects/profile-defaults";
 import { prospectingIncluded, releaseRewrite, reserveScoring, utcDayStart } from "@/lib/prospects/quota";
@@ -583,11 +584,16 @@ export async function sendProspectAction(formData: FormData): Promise<ProspectAc
 
   let mail: OutgoingMail;
   try {
+    // Stored before sending, so an UNKNOWN send that is later resolved as sent still has its Message-ID on record.
+    const messageId = newMessageId(connection.fromAddress, randomUUID());
+    const stored = await prisma.prospect.updateMany({ where: { id: prospectId, siteProjectId: siteId, attemptId, status: "SENDING" }, data: { messageId } });
+    if (stored.count !== 1) throw new Error("attempt_lost");
     mail = buildOutgoingMail(
       { email: prospect.email, subject: prospect.subject, body: prospect.body, unsubscribeToken: prospect.unsubscribeToken },
       profile,
       appOrigin,
-      footerLang(profile.language)
+      footerLang(profile.language),
+      messageId
     );
   } catch {
     // Nothing reached the mail server: the draft becomes sendable again rather than staying SENDING.

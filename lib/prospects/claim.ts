@@ -77,7 +77,7 @@ export async function claimProspectSend(
   });
 }
 
-const sendingSelect = { workspaceId: true, email: true, domain: true, body: true, sentVia: true, unsubscribedAt: true } as const;
+const sendingSelect = { id: true, messageId: true, workspaceId: true, email: true, domain: true, body: true, sentVia: true, unsubscribedAt: true } as const;
 
 /**
  * Locks the workspace, then re-reads the prospect under `where` (a SENDING attempt), so the read cannot be stale
@@ -97,7 +97,7 @@ async function lockedSending(tx: Tx, prospectId: string, where: Prisma.ProspectW
 async function recordSent(
   tx: Tx,
   where: Prisma.ProspectWhereInput,
-  prospect: { workspaceId: string; email: string | null; domain: string; body: string | null; sentVia: string | null; unsubscribedAt: Date | null },
+  prospect: { id: string; messageId: string | null; workspaceId: string; email: string | null; domain: string; body: string | null; sentVia: string | null; unsubscribedAt: Date | null },
   at: Date
 ): Promise<boolean> {
   const unsubscribed = prospect.unsubscribedAt !== null;
@@ -107,6 +107,9 @@ async function recordSent(
   });
   if (count !== 1) return false;
   await recordSentHash(tx, prospect, at);
+  if (prospect.sentVia === "SMTP" && prospect.messageId) {
+    await tx.prospectSentMessage.createMany({ data: [{ prospectId: prospect.id, messageId: prospect.messageId, sentAt: at }], skipDuplicates: true });
+  }
   if (unsubscribed) await insertUnsubscribeRows(tx, prospect);
   return true;
 }

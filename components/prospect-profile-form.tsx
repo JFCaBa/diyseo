@@ -88,6 +88,8 @@ export function ProspectProfileForm({ siteId, initial, acknowledgedAt }: Props) 
         fitSignals: keep(v.fitSignals, suggestion.fitSignals),
         exclusionSignals: keep(v.exclusionSignals, suggestion.exclusionSignals),
         messageGuidance: keep(v.messageGuidance, suggestion.messageGuidance),
+        painPoints: keep(v.painPoints, suggestion.painPoints),
+        objection: keep(v.objection, suggestion.objection),
         links: keep(v.links, suggestion.links.join("\n")),
         signature: keep(v.signature, suggestion.signature),
         // Angles are only suggested while the form has none, so the user's own are never replaced.

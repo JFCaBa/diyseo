@@ -66,7 +66,7 @@ export interface AIGenerationService {
   generateSocialPosts(context: SocialPostsGenerationContext): Promise<GeneratedSocialPosts>;
   assessProspect(context: ProspectAssessmentContext): Promise<ProspectAssessment>;
   classifyProspectReply(context: ProspectReplyContext): Promise<ReplyClassValue>;
-  suggestProspectQueries(context: ProspectQueriesContext): Promise<{ queries: string[]; fitSignals: string; exclusionSignals: string; messageGuidance: string; angles: Array<{ name: string; guidance: string }> }>;
+  suggestProspectQueries(context: ProspectQueriesContext): Promise<{ queries: string[]; fitSignals: string; exclusionSignals: string; messageGuidance: string; painPoints: string; objection: string; angles: Array<{ name: string; guidance: string }> }>;
 }
 
 export interface AIImageGenerationService {

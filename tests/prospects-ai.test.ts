@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { buildProspectReplySystemPrompt, buildProspectReplyUserPrompt } from "@/lib/ai/prompts";
 import { requestProspectAssessment, requestProspectQueries, requestProspectReplyClass } from "@/lib/ai/prospects";
 import type { ProspectAssessmentContext } from "@/lib/ai/types";
-import { ProspectAssessmentSchema, isDeceptiveSubject } from "@/lib/validations";
+import { ProspectAssessmentSchema, ProspectQueriesSchema, isDeceptiveSubject } from "@/lib/validations";
 
 const context: ProspectAssessmentContext = {
   profile: {
@@ -189,4 +190,38 @@ test("reply class: an invalid answer is retried once", async () => {
   }, { subject: "s", text: "t" });
   assert.equal(out, "STOP");
   assert.equal(calls, 2);
+});
+
+test("the suggestion keeps pain points and an objection, and drops each one that is missing or breaks a profile limit", () => {
+  const ok = ProspectQueriesSchema.parse({ queries: ["a b c"], painPoints: "x\ny", objection: "z" });
+  assert.equal(ok.painPoints, "x\ny");
+  assert.equal(ok.objection, "z");
+  const blank = ProspectQueriesSchema.parse({ queries: ["a b c"], painPoints: "a\n\n  b  \n" });
+  assert.equal(blank.painPoints, "a\nb");
+
+  for (const input of [{}, { painPoints: 42, objection: 7 }]) {
+    const out = ProspectQueriesSchema.parse({ queries: ["a b c"], ...input });
+    assert.deepEqual([out.queries, out.painPoints, out.objection], [["a b c"], "", ""]);
+  }
+  const tooLong = ProspectQueriesSchema.parse({ queries: ["a b c"], painPoints: "a".repeat(601), objection: "o".repeat(301) });
+  assert.deepEqual([tooLong.queries, tooLong.painPoints, tooLong.objection], [["a b c"], "", ""]);
+  const fiveLines = ProspectQueriesSchema.parse({ queries: ["a b c"], painPoints: "1\n2\n3\n4\n5", objection: "fine" });
+  assert.deepEqual([fiveLines.painPoints, fiveLines.objection], ["", "fine"]);
+  const edge = ProspectQueriesSchema.parse({ queries: ["a b c"], painPoints: "a".repeat(600), objection: "o".repeat(300) });
+  assert.deepEqual([edge.painPoints.length, edge.objection.length], [600, 300]);
+});
+
+test("the profile suggestion prompt asks for pain points and an objection", async () => {
+  const { buildProspectQueriesSystemPrompt } = await import("@/lib/ai/prompts");
+  const prompt = buildProspectQueriesSystemPrompt({ profile: { offer: "x", target: "y", locations: [], language: "es" } });
+  assert.match(prompt, /painPoints: 2 to 4 short lines/);
+  assert.match(prompt, /objection: one or two sentences/);
+  assert.match(prompt, /"painPoints": "\.\.\."/);
+  assert.match(prompt, /"objection": "\.\.\."/);
+});
+
+test("the form fills pain points and the objection from a suggestion only while empty", () => {
+  const source = readFileSync("components/prospect-profile-form.tsx", "utf8");
+  assert.ok(source.includes("painPoints: keep(v.painPoints, suggestion.painPoints)"));
+  assert.ok(source.includes("objection: keep(v.objection, suggestion.objection)"));
 });

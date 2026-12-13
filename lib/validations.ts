@@ -469,6 +469,31 @@ export function isDeceptiveSubject(subject: string): boolean {
   return DECEPTIVE_SUBJECT.test(subject.trim());
 }
 
+const PAIN_POINTS_LINES = "Add up to 4 problems, one per line.";
+const PAIN_POINTS_LENGTH = "The problems can have at most 600 characters.";
+const OBJECTION_LENGTH = "The objection can have at most 300 characters.";
+const PAIN_POINTS_MAX_LINES = 4;
+const PAIN_POINTS_MAX_CHARS = 600;
+const OBJECTION_MAX_CHARS = 300;
+
+/** Blank lines dropped, the rest rejoined with "\n", plus whether the profile limits (4 lines, 600 characters) hold. */
+function normalizePainPoints(raw: string) {
+  const lines = raw.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const text = lines.join("\n");
+  return { text, tooManyLines: lines.length > PAIN_POINTS_MAX_LINES, tooLong: text.length > PAIN_POINTS_MAX_CHARS };
+}
+
+/** Up to 4 non-empty lines and 600 characters, stored as one string with one problem per line. */
+const painPointsField = z
+  .string()
+  .default("")
+  .transform((raw, ctx) => {
+    const { text, tooManyLines, tooLong } = normalizePainPoints(raw);
+    if (tooManyLines) ctx.addIssue({ code: "custom", message: PAIN_POINTS_LINES });
+    if (tooLong) ctx.addIssue({ code: "custom", message: PAIN_POINTS_LENGTH });
+    return text;
+  });
+
 export const ProspectAssessmentSchema = z.object({
   fit: z.number().int().min(0).max(100),
   reason: z.string().min(1).max(300),
@@ -497,6 +522,17 @@ export const ProspectQueriesSchema = z.object({
   fitSignals: z.string().trim().max(1000).catch("").default(""),
   exclusionSignals: z.string().trim().max(1000).catch("").default(""),
   messageGuidance: z.string().trim().max(1000).catch("").default(""),
+  // The profile's limits, so a suggestion can always be saved; a field that breaks one becomes "".
+  painPoints: z
+    .string()
+    .transform((raw, ctx) => {
+      const { text, tooManyLines, tooLong } = normalizePainPoints(raw);
+      if (tooManyLines || tooLong) ctx.addIssue({ code: "custom", message: PAIN_POINTS_LINES });
+      return text;
+    })
+    .catch("")
+    .default(""),
+  objection: z.string().trim().max(OBJECTION_MAX_CHARS).catch("").default(""),
   angles: z
     .array(z.object({ name: z.string().trim().min(1).max(60), guidance: z.string().trim().min(1).max(600) }))
     .max(3)
@@ -530,22 +566,6 @@ const checkbox = z
   .string()
   .optional()
   .transform((value) => value === "on");
-
-const PAIN_POINTS_LINES = "Add up to 4 problems, one per line.";
-const PAIN_POINTS_LENGTH = "The problems can have at most 600 characters.";
-const OBJECTION_LENGTH = "The objection can have at most 300 characters.";
-
-/** Up to 4 non-empty lines and 600 characters, stored as one string with one problem per line. */
-const painPointsField = z
-  .string()
-  .default("")
-  .transform((raw, ctx) => {
-    const lines = raw.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-    const text = lines.join("\n");
-    if (lines.length > 4) ctx.addIssue({ code: "custom", message: PAIN_POINTS_LINES });
-    if (text.length > 600) ctx.addIssue({ code: "custom", message: PAIN_POINTS_LENGTH });
-    return text;
-  });
 
 const prospectText = z.string().trim().max(PROSPECT_TEXT_MAX, "Each text can have at most 2000 characters.").default("");
 
@@ -595,7 +615,7 @@ export const ProspectProfileSchema = z.object({
   exclusionSignals: prospectText,
   messageGuidance: prospectText,
   painPoints: painPointsField,
-  objection: z.string().trim().max(300, OBJECTION_LENGTH).default(""),
+  objection: z.string().trim().max(OBJECTION_MAX_CHARS, OBJECTION_LENGTH).default(""),
   angles: anglesField,
   locations: lineList(20, z.string().max(120, LOCATIONS_LIMIT), LOCATIONS_LIMIT),
   links: lineList(

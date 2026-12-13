@@ -363,8 +363,10 @@ export function buildProspectQueriesSystemPrompt(context: ProspectQueriesContext
     "fitSignals: 2 to 5 short lines, one per line, saying what a business's own website shows when it is a good candidate.",
     "exclusionSignals: 2 to 5 short lines, one per line, saying what rules a business out (for example competitors, directories, very large chains).",
     "messageGuidance: 2 to 4 short lines on the tone of the first email, following the brand voice; say what to avoid, including the topics to avoid. Never mention prices, discounts or promises that the offer does not state.",
+    "painPoints: 2 to 4 short lines, one per line, each a problem the target commonly has that the offer solves, in the customer's own words; general patterns, not claims about any one business.",
+    "objection: one or two sentences answering the most likely doubt that stops the target saying yes, using only what the offer states.",
     "angles: 2 or 3 distinct angles for the first email, each a different reason the target would care about the offer. Each has a short name (at most 60 characters) and guidance (1 to 3 sentences, at most 600 characters) on what that email should lead with. Write them in the language above.",
-    'Reply with a single JSON object only: {"queries": ["..."], "fitSignals": "...", "exclusionSignals": "...", "messageGuidance": "...", "angles": [{"name": "...", "guidance": "..."}]}'
+    'Reply with a single JSON object only: {"queries": ["..."], "fitSignals": "...", "exclusionSignals": "...", "messageGuidance": "...", "painPoints": "...", "objection": "...", "angles": [{"name": "...", "guidance": "..."}]}'
   ].join("\n");
 }
 

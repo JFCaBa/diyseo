@@ -144,6 +144,13 @@ function hit(domain: string): SearchHit {
   return { name: domain, url: `https://${domain}/`, source: "web", query: "academia Valencia" };
 }
 
+/** The claim a cron call would hand over: the site with the lease it currently holds (set by `site()`). */
+async function claimOf(siteId: string) {
+  const { runLeaseUntil } = await prisma.prospectProfile.findUniqueOrThrow({ where: { siteProjectId: siteId }, select: { runLeaseUntil: true } });
+  assert.ok(runLeaseUntil);
+  return { siteId, leaseUntil: runLeaseUntil };
+}
+
 async function statusOf(siteProjectId: string, domain: string) {
   const row = await prisma.prospect.findUnique({ where: { siteProjectId_domain: { siteProjectId, domain } } });
   return row?.status ?? null;
@@ -180,7 +187,7 @@ test("fit 80 with a role email is drafted, fit 40 auto-discarded, no email stays
     fit: { [`https://${good}/`]: assessment(80), [`https://${weak}/`]: assessment(40) }
   });
 
-  const result = await discover.runProspectingForSite(s, deps);
+  const result = await discover.runProspectingForSite(await claimOf(s), deps);
   assert.equal(result.drafted, 1);
   assert.equal(result.noEmail, 1);
   assert.equal(result.scored, 2);
@@ -217,7 +224,7 @@ test("a domain emailed from another site of the workspace is skipped; one alread
   await prospect(b, ws, mine, { status: "DISCARDED" });
   const { deps, visits } = fakes({ hits: (_q, page) => (page === 1 ? [hit(sent), hit(mine)] : []) });
 
-  const result = await discover.runProspectingForSite(b, deps);
+  const result = await discover.runProspectingForSite(await claimOf(b), deps);
   assert.equal(result.drafted, 0);
   assert.deepEqual(visits, []);
   assert.equal(await statusOf(b, sent), null);
@@ -237,7 +244,7 @@ test("a domain emailed from site A 10 days ago is skipped in site B; one only AU
     fit: { [`https://${discarded}/`]: assessment(75) }
   });
 
-  const result = await discover.runProspectingForSite(b, deps);
+  const result = await discover.runProspectingForSite(await claimOf(b), deps);
   assert.equal(result.drafted, 1);
   assert.deepEqual(visits, [`https://${discarded}/`]);
   assert.equal(await statusOf(b, emailed), null);
@@ -254,7 +261,7 @@ test("dailyLimit 1 stops after the first draft", { skip }, async () => {
     fit: { [`https://${one}/`]: assessment(90), [`https://${two}/`]: assessment(90) }
   });
 
-  const result = await discover.runProspectingForSite(s, deps);
+  const result = await discover.runProspectingForSite(await claimOf(s), deps);
   assert.equal(result.drafted, 1);
   assert.equal(result.stoppedBy, "daily");
   assert.deepEqual(visits, [`https://${one}/`]);
@@ -280,7 +287,7 @@ test("a PRO workspace with 100 counted this month stops by quota: no search, no 
   });
   const { deps, searches } = fakes({ hits: () => [hit(d("late"))] });
 
-  const result = await discover.runProspectingForSite(s, deps);
+  const result = await discover.runProspectingForSite(await claimOf(s), deps);
   assert.equal(result.stoppedBy, "quota");
   assert.equal(searches.length, 0);
   assert.equal(await prisma.prospect.count({ where: { siteProjectId: s } }), 0);
@@ -290,7 +297,7 @@ test("a workspace with no prospects in its plan makes no Serper call at all", { 
   const ws = await workspace("STARTER");
   const s = await site(ws);
   const { deps, searches } = fakes({ hits: () => [hit(d("x"))] });
-  const result = await discover.runProspectingForSite(s, deps);
+  const result = await discover.runProspectingForSite(await claimOf(s), deps);
   assert.equal(result.stoppedBy, "quota");
   assert.equal(searches.length, 0);
 });
@@ -323,7 +330,7 @@ test("the quota running out during a run rolls the draft back, deletes the row a
     }
   });
 
-  const result = await discover.runProspectingForSite(s, deps);
+  const result = await discover.runProspectingForSite(await claimOf(s), deps);
   assert.equal(result.stoppedBy, "quota");
   assert.equal(result.drafted, 0);
   assert.equal(await statusOf(s, racy), null);
@@ -340,7 +347,7 @@ test("a free-provider address that the AI does not confirm as the business stays
     pages: { [`https://${free}/`]: "<p>pepe.garcia@gmail.com</p>" },
     fit: { [`https://${free}/`]: assessment(90, { freeEmailIsBusiness: false }) }
   });
-  const result = await discover.runProspectingForSite(s, deps);
+  const result = await discover.runProspectingForSite(await claimOf(s), deps);
   assert.equal(result.drafted, 0);
   assert.equal(result.noEmail, 1);
   const row = await prisma.prospect.findUniqueOrThrow({ where: { siteProjectId_domain: { siteProjectId: s, domain: free } } });
@@ -357,7 +364,7 @@ test("an isolated assessment failure keeps a role email but never an unconfirmed
     pages: { [`https://${free}/`]: "<p>pepe.garcia@gmail.com</p>", [`https://${role}/`]: `<p>info@${role}</p>` }
     // No fake assessments: both throw (2 in a row, below the outage streak).
   });
-  const result = await quietly(() => discover.runProspectingForSite(s, deps));
+  const result = await quietly(async () => discover.runProspectingForSite(await claimOf(s), deps));
   assert.notEqual(result.stoppedBy, "ai");
   const freeRow = await prisma.prospect.findUniqueOrThrow({ where: { siteProjectId_domain: { siteProjectId: s, domain: free } } });
   assert.deepEqual([freeRow.status, freeRow.reason, freeRow.email, freeRow.emailKind], ["AUTO_DISCARDED", "assessment_failed", null, null]);
@@ -379,7 +386,7 @@ test("a suppressed domain is never visited and a suppressed email is never asses
     hits: (_q, page) => (page === 1 ? [hit(blocked), hit(mail)] : []),
     pages: { [`https://${mail}/`]: `<p>info@${mail}</p>` }
   });
-  await discover.runProspectingForSite(s, deps);
+  await discover.runProspectingForSite(await claimOf(s), deps);
   assert.deepEqual(visits, [`https://${mail}/`]);
   assert.deepEqual(assessed, []);
   assert.equal(await statusOf(s, blocked), null);
@@ -390,7 +397,7 @@ test("a profile without the legal acknowledgement runs nothing", { skip }, async
   const ws = await workspace();
   const s = await site(ws, { acknowledgedAt: null, acknowledgedByUserId: null });
   const { deps, searches } = fakes({ hits: () => [hit(d("x"))] });
-  const result = await discover.runProspectingForSite(s, deps);
+  const result = await discover.runProspectingForSite(await claimOf(s), deps);
   assert.deepEqual(result, { found: 0, scored: 0, drafted: 0, noEmail: 0 });
   assert.equal(searches.length, 0);
 });
@@ -402,7 +409,7 @@ test("the page cursor advances when a page only returns already-seen domains", {
   for (const domain of seen) await prospect(s, ws, domain, { status: "DISCARDED" });
   const { deps, searches } = fakes({ hits: () => seen.map(hit) });
 
-  await discover.runProspectingForSite(s, deps);
+  await discover.runProspectingForSite(await claimOf(s), deps);
   // Per-run Serper cap: dailyLimit * 2 = 2 calls.
   assert.deepEqual(searches.map((c) => c.page), [1, 2]);
   const profile = await prisma.prospectProfile.findUniqueOrThrow({ where: { siteProjectId: s } });
@@ -418,7 +425,7 @@ test("the cursor stays on a page of mostly new domains when the run stops partwa
     pages: { [`https://${first}/`]: `<p>info@${first}</p>` },
     fit: { [`https://${first}/`]: assessment(90) }
   });
-  const result = await discover.runProspectingForSite(s, deps);
+  const result = await discover.runProspectingForSite(await claimOf(s), deps);
   assert.equal(result.stoppedBy, "daily");
   assert.deepEqual(searches.map((c) => c.page), [1]);
   const profile = await prisma.prospectProfile.findUniqueOrThrow({ where: { siteProjectId: s } });
@@ -429,7 +436,7 @@ test("an empty page advances the cursor and page 5 wraps to 1", { skip }, async 
   const ws = await workspace();
   const s = await site(ws, { dailyLimit: 1, queries: ["a", "b"], searchCursor: { "b|Valencia": 5 } });
   const { deps, searches } = fakes({ hits: () => [] });
-  await discover.runProspectingForSite(s, deps);
+  await discover.runProspectingForSite(await claimOf(s), deps);
   assert.deepEqual(
     searches.map((c) => `${c.query}:${c.page}`),
     ["a:1", "b:5"]
@@ -447,14 +454,14 @@ test("a page of new domains fully processed in one run makes the next day's sear
     pages: { [`https://${drafted}/`]: `<p>info@${drafted}</p>` },
     fit: { [`https://${drafted}/`]: assessment(90) }
   });
-  const first = await discover.runProspectingForSite(s, deps);
+  const first = await discover.runProspectingForSite(await claimOf(s), deps);
   assert.equal(first.stoppedBy, "daily");
   assert.deepEqual(searches.map((c) => c.page), [1]);
   assert.deepEqual((await prisma.prospectProfile.findUniqueOrThrow({ where: { siteProjectId: s } })).searchCursor, { "academia|Valencia": 2 });
 
   const tomorrow = new Date(Date.now() + DAY);
   await prisma.prospectProfile.update({ where: { siteProjectId: s }, data: { runLeaseUntil: new Date(tomorrow.getTime() + DAY) } });
-  await discover.runProspectingForSite(s, { ...deps, now: () => tomorrow });
+  await discover.runProspectingForSite(await claimOf(s), { ...deps, now: () => tomorrow });
   assert.equal(searches[1]?.page, 2);
 });
 
@@ -465,7 +472,7 @@ test("a scoring ceiling already reached at run start stops by scoring with no se
   for (let i = 0; i < 3; i++) await prospect(s, ws, d(`full${i}`), { status: "AUTO_DISCARDED", scoredAt: new Date() });
   await prospect(s, ws, d("queued"), { status: "QUEUED", source: "CSV" });
   const { deps, searches, visits, assessed } = fakes({ hits: () => [hit(d("never"))] });
-  const result = await discover.runProspectingForSite(s, deps);
+  const result = await discover.runProspectingForSite(await claimOf(s), deps);
   assert.equal(result.stoppedBy, "scoring");
   assert.deepEqual([searches, visits, assessed], [[], [], []]);
 });
@@ -489,7 +496,7 @@ test("the workspace scoring ceiling reached by another site stops a run at start
     }))
   });
   const { deps, searches, visits } = fakes({ hits: () => [hit(d("never"))] });
-  const result = await discover.runProspectingForSite(s, deps);
+  const result = await discover.runProspectingForSite(await claimOf(s), deps);
   assert.equal(result.stoppedBy, "scoring");
   assert.deepEqual([searches, visits], [[], []]);
 });
@@ -505,7 +512,7 @@ test("an exhausted scoring ceiling deletes the just-created row and stops by sco
     pages: { [`https://${low}/`]: `<p>info@${low}</p>`, [`https://${late}/`]: `<p>info@${late}</p>` },
     fit: { [`https://${low}/`]: assessment(40), [`https://${late}/`]: assessment(90) }
   });
-  const result = await discover.runProspectingForSite(s, deps);
+  const result = await discover.runProspectingForSite(await claimOf(s), deps);
   assert.equal(result.stoppedBy, "scoring");
   assert.deepEqual(assessed, [`https://${low}/`]);
   assert.equal(await statusOf(s, late), null);
@@ -520,7 +527,7 @@ test("QUEUED CSV rows are processed first and reused; on quota they stay QUEUED"
     pages: { [`https://${csv}`]: `<p>info@${csv}</p>` },
     fit: { [`https://${csv}`]: assessment(85) }
   });
-  const result = await discover.runProspectingForSite(s, deps);
+  const result = await discover.runProspectingForSite(await claimOf(s), deps);
   assert.equal(result.drafted, 1);
   assert.ok(searches.length > 0);
   const row = await prisma.prospect.findUniqueOrThrow({ where: { siteProjectId_domain: { siteProjectId: s, domain: csv } } });
@@ -556,7 +563,7 @@ test("an AI failure on a QUEUED row sets it aside as AUTO_DISCARDED and the run 
   console.error = (...args: unknown[]) => void logged.push(args);
   let result;
   try {
-    result = await discover.runProspectingForSite(s, deps);
+    result = await discover.runProspectingForSite(await claimOf(s), deps);
   } finally {
     console.error = original;
   }
@@ -601,7 +608,7 @@ test("3 assessment failures in a row stop the run with 'ai' and make those candi
     // No fake assessments: the AI throws for every candidate.
   });
 
-  const result = await quietly(() => discover.runProspectingForSite(s, deps));
+  const result = await quietly(async () => discover.runProspectingForSite(await claimOf(s), deps));
 
   assert.equal(result.stoppedBy, "ai");
   assert.deepEqual(assessed, [`https://${csv1}`, `https://${csv2}`, `https://${web1}/`]);
@@ -628,7 +635,7 @@ test("a successful assessment resets the failure streak: isolated failures stay 
     fit: { [`https://${good}/`]: assessment(80), [`https://${good2}/`]: assessment(80) }
   });
 
-  const result = await quietly(() => discover.runProspectingForSite(s, deps));
+  const result = await quietly(async () => discover.runProspectingForSite(await claimOf(s), deps));
 
   assert.equal(result.stoppedBy, undefined);
   assert.equal(assessed.length, 5);
@@ -653,7 +660,7 @@ test("recently emailed QUEUED rows do not take the daily window from a newer QUE
     fit: { [`https://${fresh}`]: assessment(80) }
   });
 
-  const result = await discover.runProspectingForSite(s, deps);
+  const result = await discover.runProspectingForSite(await claimOf(s), deps);
   assert.equal(result.drafted, 1);
   assert.deepEqual(visits, [`https://${fresh}`]);
   assert.equal(await statusOf(s, fresh), "NEW");
@@ -676,7 +683,7 @@ test("QUEUED rows past the first dailyLimit are still worked through until the d
     fit: { [`https://${fourth}`]: assessment(80), [`https://${fifth}`]: assessment(80) }
   });
 
-  const result = await discover.runProspectingForSite(s, deps);
+  const result = await discover.runProspectingForSite(await claimOf(s), deps);
   assert.equal(result.drafted, 2);
   assert.equal(result.noEmail, 3);
   assert.equal(result.stoppedBy, "daily");
@@ -693,7 +700,7 @@ test("claimDueSite: two concurrent claims, one gets the site; leased or unacknow
   await site(ws, { runLeaseUntil: null, acknowledgedAt: null });
   const now = new Date();
 
-  const results = await Promise.all([discover.claimDueSite(now), discover.claimDueSite(now)]);
+  const results = (await Promise.all([discover.claimDueSite(now), discover.claimDueSite(now)])).map((r) => r?.siteId);
   assert.equal(results.filter((r) => r === due).length, 1);
   assert.ok(!results.includes(ranToday));
   const profile = await prisma.prospectProfile.findUniqueOrThrow({ where: { siteProjectId: due } });
@@ -701,7 +708,64 @@ test("claimDueSite: two concurrent claims, one gets the site; leased or unacknow
 
   // A CSV row queued after today's run makes the site due again.
   await prospect(ranToday, ws, d("queued"), { status: "QUEUED", source: "CSV" });
-  assert.equal(await discover.claimDueSite(new Date()), ranToday);
+  assert.equal((await discover.claimDueSite(new Date()))?.siteId, ranToday);
+});
+
+test("claimDueSite returns the lease it set, and the run frees exactly that lease", { skip }, async () => {
+  const ws = await workspace();
+  const s = await site(ws, { runLeaseUntil: null });
+  // Keep every other site of this file out of the way.
+  await prisma.prospectProfile.updateMany({ where: { siteProjectId: { startsWith: "pd_", not: s } }, data: { runLeaseUntil: new Date(Date.now() + 30 * DAY) } });
+  const now = new Date();
+  const claim = await discover.claimDueSite(now);
+  assert.equal(claim?.siteId, s);
+  const stored = await prisma.prospectProfile.findUniqueOrThrow({ where: { siteProjectId: s } });
+  assert.equal(stored.runLeaseUntil?.getTime(), claim!.leaseUntil.getTime());
+
+  const { deps } = fakes({ hits: () => [] });
+  await discover.runProspectingForSite(claim!, deps);
+  const after = await prisma.prospectProfile.findUniqueOrThrow({ where: { siteProjectId: s } });
+  assert.equal(after.runLeaseUntil, null);
+  assert.ok(after.lastRunAt);
+});
+
+test("sites of a workspace at its scoring ceiling are not claimed, and keep their order for the next day", { skip }, async () => {
+  const { WORKSPACE_DAILY_SCORING } = await import("../lib/prospects/rules");
+  const ws = await workspace();
+  const older = await site(ws, { runLeaseUntil: null, lastRunAt: new Date(Date.now() - 3 * DAY) });
+  const newer = await site(ws, { runLeaseUntil: null, lastRunAt: new Date(Date.now() - 2 * DAY) });
+  await prisma.prospect.createMany({
+    data: Array.from({ length: WORKSPACE_DAILY_SCORING }, (_, i) => ({
+      workspaceId: ws,
+      siteProjectId: newer,
+      domain: d(`ceil${i}`),
+      websiteUrl: `https://${d(`ceil${i}`)}`,
+      name: "x",
+      source: "SEARCH" as const,
+      status: "AUTO_DISCARDED" as const,
+      unsubscribeToken: randomUUID(),
+      scoredAt: new Date()
+    }))
+  });
+  // Keep every other site of this file out of the way, today and tomorrow.
+  await prisma.prospectProfile.updateMany({
+    where: { siteProjectId: { startsWith: "pd_", notIn: [older, newer] } },
+    data: { runLeaseUntil: new Date(Date.now() + 30 * DAY) }
+  });
+
+  assert.equal(await discover.claimDueSite(new Date()), null);
+  assert.equal(await discover.hasDueSite(new Date()), false);
+  for (const id of [older, newer]) {
+    const profile = await prisma.prospectProfile.findUniqueOrThrow({ where: { siteProjectId: id } });
+    assert.equal(profile.runLeaseUntil, null);
+  }
+  const olderBefore = await prisma.prospectProfile.findUniqueOrThrow({ where: { siteProjectId: older } });
+
+  const tomorrow = new Date(Date.now() + DAY);
+  assert.equal((await discover.claimDueSite(tomorrow))?.siteId, older);
+  assert.equal((await discover.claimDueSite(tomorrow))?.siteId, newer);
+  // Not stamped by the refused day: lastRunAt is unchanged.
+  assert.equal(olderBefore.lastRunAt?.getTime(), (await prisma.prospectProfile.findUniqueOrThrow({ where: { siteProjectId: older } })).lastRunAt?.getTime());
 });
 
 test("a run stops cleanly with stoppedBy deadline once RUN_DEADLINE_MS has passed", { skip }, async () => {
@@ -718,7 +782,7 @@ test("a run stops cleanly with stoppedBy deadline once RUN_DEADLINE_MS has passe
     fit: { [`https://${late}/`]: assessment(90) }
   });
   world.deps.now = () => new Date(clock);
-  const result = await discover.runProspectingForSite(s, world.deps);
+  const result = await discover.runProspectingForSite(await claimOf(s), world.deps);
   assert.equal(result.stoppedBy, "deadline");
   assert.equal(world.searches.length, 1);
   assert.deepEqual(world.visits, []);
@@ -739,7 +803,7 @@ test("a run that lost its lease leaves the new holder's lease alone", { skip }, 
     await prisma.prospectProfile.update({ where: { siteProjectId: s }, data: { runLeaseUntil: otherLease } });
     return search(...args);
   }) as typeof search;
-  await discover.runProspectingForSite(s, deps);
+  await discover.runProspectingForSite(await claimOf(s), deps);
   const profile = await prisma.prospectProfile.findUniqueOrThrow({ where: { siteProjectId: s } });
   assert.equal(profile.runLeaseUntil?.getTime(), otherLease.getTime());
   assert.equal(profile.lastRunAt, null);
@@ -755,7 +819,7 @@ test("re-run the same day for fresh CSV rows: QUEUED rows are processed, no sear
     pages: { [`https://${csv}`]: `<p>info@${csv}</p>` },
     fit: { [`https://${csv}`]: assessment(85) }
   });
-  const result = await discover.runProspectingForSite(s, deps);
+  const result = await discover.runProspectingForSite(await claimOf(s), deps);
   assert.equal(result.drafted, 1);
   assert.equal(searches.length, 0);
 });
@@ -798,7 +862,7 @@ test("claimDueSite: 101 enabled sites in a workspace without quota do not hide a
 
   try {
     assert.equal(await discover.hasDueSite(new Date()), true);
-    assert.equal(await discover.claimDueSite(new Date()), good);
+    assert.equal((await discover.claimDueSite(new Date()))?.siteId, good);
   } finally {
     await prisma.workspace.delete({ where: { id: starved } });
   }

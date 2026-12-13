@@ -64,6 +64,7 @@ CREATE TABLE "Prospect" (
     "unsubscribeToken" TEXT NOT NULL,
     "countedAt" TIMESTAMP(3),
     "scoredAt" TIMESTAMP(3),
+    "rewrittenAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -123,6 +124,9 @@ CREATE INDEX "Prospect_workspaceId_domain_idx" ON "Prospect"("workspaceId", "dom
 
 -- CreateIndex
 CREATE INDEX "Prospect_workspaceId_scoredAt_idx" ON "Prospect"("workspaceId", "scoredAt");
+
+-- CreateIndex
+CREATE INDEX "Prospect_workspaceId_rewrittenAt_idx" ON "Prospect"("workspaceId", "rewrittenAt");
 
 -- CreateIndex
 CREATE INDEX "Prospect_siteProjectId_status_createdAt_idx" ON "Prospect"("siteProjectId", "status", "createdAt");

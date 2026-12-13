@@ -335,15 +335,12 @@ function parseCursor(value: Prisma.JsonValue | null): SearchCursor {
  * `dailyLimit * 2` search calls, or once RUN_DEADLINE_MS has passed. Records `lastRunAt` and frees the lease, but only
  * while it still holds the lease it was claimed with.
  */
-export async function runProspectingForSite(siteId: string, deps: DiscoverDeps): Promise<RunResult> {
+export async function runProspectingForSite(claim: SiteClaim, deps: DiscoverDeps): Promise<RunResult> {
   const { db } = deps;
+  const { siteId } = claim;
   const now = deps.now();
   const deadline = now.getTime() + RUN_DEADLINE_MS;
   const result: RunResult = { found: 0, scored: 0, drafted: 0, noEmail: 0 };
-
-  // The lease claimDueSite set for this run; the final write only applies while it is still ours.
-  const leased = await db.prospectProfile.findUnique({ where: { siteProjectId: siteId }, select: { runLeaseUntil: true } });
-  if (!leased) return result;
   let cursor: SearchCursor | null = null;
 
   try {
@@ -513,7 +510,8 @@ export async function runProspectingForSite(siteId: string, deps: DiscoverDeps):
     return result;
   } finally {
     await db.prospectProfile.updateMany({
-      where: { siteProjectId: siteId, runLeaseUntil: leased.runLeaseUntil },
+      // Only while this run still holds the lease claimDueSite gave it.
+      where: { siteProjectId: siteId, runLeaseUntil: claim.leaseUntil },
       data: { lastRunAt: now, runLeaseUntil: null, ...(cursor ? { searchCursor: cursor } : {}) }
     });
   }
@@ -522,7 +520,7 @@ export async function runProspectingForSite(siteId: string, deps: DiscoverDeps):
 type DueSite = { id: string; siteProjectId: string; lastRunAt: Date | null };
 
 /**
- * Enabled, acknowledged sites with quota left whose lease is free and that have not run today, or that got QUEUED
+ * Enabled, acknowledged sites with quota left and today's scoring ceiling (site and workspace) not reached, whose lease is free and that have not run today, or that got QUEUED
  * (CSV) rows after their last run. Oldest run first. Pages through every candidate, so sites skipped for having no
  * plan or quota left can never hide a due site behind them.
  */
@@ -549,7 +547,7 @@ async function* dueSites(now: Date): AsyncGenerator<DueSite> {
       orderBy: [{ lastRunAt: { sort: "asc", nulls: "first" } }, { id: "asc" }],
       skip: offset,
       take: DUE_SCAN_PAGE,
-      select: { id: true, siteProjectId: true, lastRunAt: true, siteProject: { select: { workspaceId: true } } }
+      select: { id: true, siteProjectId: true, lastRunAt: true, dailyLimit: true, siteProject: { select: { workspaceId: true } } }
     });
 
     for (const candidate of candidates) {
@@ -564,6 +562,10 @@ async function* dueSites(now: Date): AsyncGenerator<DueSite> {
       const workspaceId = candidate.siteProject.workspaceId;
       if (!quotaByWorkspace.has(workspaceId)) quotaByWorkspace.set(workspaceId, await hasProspectQuota(workspaceId, now));
       if (!quotaByWorkspace.get(workspaceId)) continue;
+      // A site that cannot score today is not claimed, so it is not stamped with lastRunAt and keeps its place in
+      // the queue for tomorrow (otherwise the same siblings of a workspace at its ceiling would starve forever).
+      const ceiling = { workspaceId, siteProjectId: candidate.siteProjectId, siteDailyCeiling: siteScoringCeiling(candidate.dailyLimit) };
+      if (await scoringCeilingReached(ceiling, now)) continue;
       yield { id: candidate.id, siteProjectId: candidate.siteProjectId, lastRunAt };
     }
 
@@ -571,8 +573,12 @@ async function* dueSites(now: Date): AsyncGenerator<DueSite> {
   }
 }
 
-/** Leases one due site for RUN_LEASE_MS through a conditional update; returns its id only if this call won it. */
-export async function claimDueSite(now: Date): Promise<string | null> {
+/** A site leased by claimDueSite, with the lease it holds (runProspectingForSite releases only that lease). */
+export type SiteClaim = { siteId: string; leaseUntil: Date };
+
+/** Leases one due site for RUN_LEASE_MS through a conditional update; returns it only if this call won it. */
+export async function claimDueSite(now: Date): Promise<SiteClaim | null> {
+  const leaseUntil = new Date(now.getTime() + RUN_LEASE_MS);
   for await (const candidate of dueSites(now)) {
     const { count } = await prisma.prospectProfile.updateMany({
       where: {
@@ -583,9 +589,9 @@ export async function claimDueSite(now: Date): Promise<string | null> {
         lastRunAt: candidate.lastRunAt,
         OR: [{ runLeaseUntil: null }, { runLeaseUntil: { lt: now } }]
       },
-      data: { runLeaseUntil: new Date(now.getTime() + RUN_LEASE_MS) }
+      data: { runLeaseUntil: leaseUntil }
     });
-    if (count === 1) return candidate.siteProjectId;
+    if (count === 1) return { siteId: candidate.siteProjectId, leaseUntil };
   }
   return null;
 }

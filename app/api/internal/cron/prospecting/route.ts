@@ -14,7 +14,7 @@ export async function POST(request: Request) {
 
   return handleProspectingCron({
     claimDueSite,
-    runForSite: (siteId) => runProspectingForSite(siteId, defaultDiscoverDeps()),
+    runForSite: (claim) => runProspectingForSite(claim, defaultDiscoverDeps()),
     hasDueSite
   });
 }

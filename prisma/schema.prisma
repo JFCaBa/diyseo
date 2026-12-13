@@ -428,6 +428,8 @@ model Prospect {
   unsubscribeToken String         @unique
   countedAt        DateTime?
   scoredAt         DateTime?
+  // Last AI rewrite of the draft (one per prospect per UTC day); counts toward the daily scoring ceilings.
+  rewrittenAt      DateTime?
   createdAt        DateTime       @default(now())
   updatedAt        DateTime       @updatedAt
 
@@ -437,6 +439,7 @@ model Prospect {
   @@unique([siteProjectId, domain])
   @@index([workspaceId, domain])
   @@index([workspaceId, scoredAt])
+  @@index([workspaceId, rewrittenAt])
   @@index([siteProjectId, status, createdAt])
   @@index([workspaceId, countedAt])
 }

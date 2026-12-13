@@ -1,8 +1,8 @@
-import type { RunResult } from "@/lib/prospects/discover";
+import type { RunResult, SiteClaim } from "@/lib/prospects/discover";
 
 export type ProspectingCronDeps = {
-  claimDueSite: (now: Date) => Promise<string | null>;
-  runForSite: (siteId: string) => Promise<RunResult>;
+  claimDueSite: (now: Date) => Promise<SiteClaim | null>;
+  runForSite: (claim: SiteClaim) => Promise<RunResult>;
   hasDueSite: (now: Date) => Promise<boolean>;
   logError?: (message: string) => void;
 };
@@ -26,18 +26,19 @@ export function describeError(error: unknown): string {
 export async function handleProspectingCron(deps: ProspectingCronDeps): Promise<Response> {
   const logError = deps.logError ?? console.error;
 
-  let siteId: string | null;
+  let claim: SiteClaim | null;
   try {
-    siteId = await deps.claimDueSite(new Date());
+    claim = await deps.claimDueSite(new Date());
   } catch (error) {
     logError(`[prospecting] Claiming a due site failed: ${describeError(error)}`);
     return Response.json(FAILED, { status: 500 });
   }
 
+  const siteId = claim?.siteId ?? null;
   let result: RunResult | null = null;
-  if (siteId) {
+  if (claim) {
     try {
-      result = await deps.runForSite(siteId);
+      result = await deps.runForSite(claim);
     } catch (error) {
       logError(`[prospecting] Run failed for site ${siteId}: ${describeError(error)}`);
       return Response.json(FAILED, { status: 500 });

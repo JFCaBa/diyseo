@@ -3,22 +3,30 @@ import { test } from "node:test";
 
 import { handleProspectingCron, type ProspectingCronDeps } from "@/lib/prospects/cron";
 
+const LEASE = new Date("2026-12-13T10:15:00.000Z");
+
 function deps(overrides: Partial<ProspectingCronDeps> = {}) {
   const logged: string[] = [];
+  const ran: unknown[] = [];
   const all: ProspectingCronDeps = {
-    claimDueSite: async () => "site_1",
-    runForSite: async () => ({ found: 1, scored: 1, drafted: 1, noEmail: 0 }),
+    claimDueSite: async () => ({ siteId: "site_1", leaseUntil: LEASE }),
+    runForSite: async (claim) => {
+      ran.push(claim);
+      return { found: 1, scored: 1, drafted: 1, noEmail: 0 };
+    },
     hasDueSite: async () => true,
     logError: (message) => void logged.push(message),
     ...overrides
   };
-  return { all, logged };
+  return { all, logged, ran };
 }
 
 test("a successful run answers 200 with the result and more", async () => {
-  const { all } = deps();
+  const { all, ran } = deps();
   const res = await handleProspectingCron(all);
   assert.equal(res.status, 200);
+  // The run gets the claim's own lease, for its final conditional write.
+  assert.deepEqual(ran, [{ siteId: "site_1", leaseUntil: LEASE }]);
   assert.deepEqual(await res.json(), { siteId: "site_1", result: { found: 1, scored: 1, drafted: 1, noEmail: 0 }, more: true });
 });
 

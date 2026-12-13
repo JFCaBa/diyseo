@@ -172,7 +172,11 @@ export async function resolveUnknownProspect(
   });
 }
 
-/** "Write again": a SENT/REPLIED prospect goes back to NEW once the domain's last send in the workspace is over 30 days old. */
+/**
+ * "Write again": a SENT/REPLIED prospect goes back to NEW once the domain's last send in the workspace is over 30 days
+ * old. `sentVia` is kept: the token in the email already delivered must still suppress by that channel (global for
+ * SMTP); the next claim overwrites it.
+ */
 export async function reopenProspect(
   input: { prospectId: string; siteProjectId: string; workspaceId: string },
   now: Date
@@ -195,7 +199,7 @@ export async function reopenProspect(
     });
     if (last && last.sentAt > resendCutoff(now)) return "too_soon";
 
-    const { count } = await tx.prospect.updateMany({ where, data: { status: "NEW", attemptId: null, error: null, sentVia: null, repliedAt: null } });
+    const { count } = await tx.prospect.updateMany({ where, data: { status: "NEW", attemptId: null, error: null, repliedAt: null } });
     return count === 1 ? "ok" : "not_sent";
   });
 }

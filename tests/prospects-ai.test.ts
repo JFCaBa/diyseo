@@ -98,3 +98,13 @@ test("queries are validated with one retry", async () => {
   });
   assert.deepEqual(out.queries, ["physio clinic madrid"]);
 });
+
+test("prospect prompts name the language instead of giving its ISO code", async () => {
+  const { buildProspectAssessmentSystemPrompt, buildProspectQueriesSystemPrompt } = await import("@/lib/ai/prompts");
+  const assessment = buildProspectAssessmentSystemPrompt({ ...context, profile: { ...context.profile, language: "es" } });
+  assert.match(assessment, /in this exact language: Spanish\./);
+  const queries = buildProspectQueriesSystemPrompt({ profile: { offer: "x", target: "y", locations: [], language: "pt" } });
+  assert.match(queries, /in this exact language: Portuguese\./);
+  const fallback = buildProspectQueriesSystemPrompt({ profile: { offer: "x", target: "y", locations: [], language: "" } });
+  assert.match(fallback, /in this exact language: English\./);
+});

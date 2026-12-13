@@ -416,12 +416,13 @@ export async function regenerateProspectDraftAction(formData: FormData): Promise
   const editable = { id: prospectId, siteProjectId: siteId, workspaceId: member.workspaceId, status: { in: ["NEW" as const, "FAILED" as const] } };
   const prospect = await prisma.prospect.findFirst({
     where: editable,
-    select: { websiteUrl: true, domain: true, email: true, emailKind: true, body: true, scoredAt: true }
+    select: { websiteUrl: true, domain: true, email: true, emailKind: true, body: true, rewrittenAt: true }
   });
   if (!prospect?.email) return fail(DRAFT_NOT_EDITABLE);
   const now = new Date();
-  // One AI scoring per prospect per UTC day, checked before any visit or AI call.
-  if (prospect.scoredAt && prospect.scoredAt >= utcDayStart(now)) return fail(REWRITE_ONCE_PER_DAY);
+  // One rewrite per prospect per UTC day (a draft discovered today can still be rewritten once), checked before any
+  // visit or AI call; the reservation below enforces it again under the workspace lock.
+  if (prospect.rewrittenAt && prospect.rewrittenAt >= utcDayStart(now)) return fail(REWRITE_ONCE_PER_DAY);
   if (!(await prospectingIncluded(member.workspaceId))) return fail(PLAN_REQUIRED);
   const ctx = await loadCandidateContext(siteId, prisma);
   if (!ctx?.profile.acknowledgedAt) return fail(PROFILE_REQUIRED);
@@ -431,9 +432,9 @@ export async function regenerateProspectDraftAction(formData: FormData): Promise
   if (!visit.ok) return fail(SITE_UNREACHABLE);
 
   const { profile } = ctx;
-  // A rewrite is an AI scoring like discovery's, under the same daily ceilings, and at most one per prospect per day.
+  // A rewrite is an AI call like discovery's scoring, under the same daily ceilings; it sets rewrittenAt, not scoredAt.
   const reserved = await reserveScoring(
-    { workspaceId: member.workspaceId, siteProjectId: siteId, prospectId, siteDailyCeiling: siteScoringCeiling(profile.dailyLimit), oncePerDay: true },
+    { workspaceId: member.workspaceId, siteProjectId: siteId, prospectId, siteDailyCeiling: siteScoringCeiling(profile.dailyLimit), rewrite: true },
     now
   );
   // A concurrent rewrite of the same prospect that won the reservation also lands here.

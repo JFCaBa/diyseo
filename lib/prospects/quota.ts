@@ -58,10 +58,19 @@ export function utcDayStart(now: Date): Date {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
 }
 
-/** Today's (UTC) AI scorings: for the site and for the whole workspace. */
-function scoredToday(db: Pick<Tx, "prospect">, workspaceId: string, siteProjectId: string, now: Date) {
-  const where = { workspaceId, scoredAt: { gte: utcDayStart(now) } };
-  return Promise.all([db.prospect.count({ where: { ...where, siteProjectId } }), db.prospect.count({ where })]);
+/**
+ * Today's (UTC) AI scorings, for the site and for the whole workspace: discovery scorings (`scoredAt`) plus draft
+ * rewrites (`rewrittenAt`). A prospect scored and rewritten today counts twice, once per AI call.
+ */
+async function scoredToday(db: Pick<Tx, "prospect">, workspaceId: string, siteProjectId: string, now: Date): Promise<[number, number]> {
+  const since = { gte: utcDayStart(now) };
+  const [siteScored, siteRewritten, workspaceScored, workspaceRewritten] = await Promise.all([
+    db.prospect.count({ where: { workspaceId, siteProjectId, scoredAt: since } }),
+    db.prospect.count({ where: { workspaceId, siteProjectId, rewrittenAt: since } }),
+    db.prospect.count({ where: { workspaceId, scoredAt: since } }),
+    db.prospect.count({ where: { workspaceId, rewrittenAt: since } })
+  ]);
+  return [siteScored + siteRewritten, workspaceScored + workspaceRewritten];
 }
 
 /** True when the site or the workspace already reached today's (UTC) scoring ceiling. Read-only, no lock. */
@@ -75,12 +84,13 @@ export async function scoringCeilingReached(
 }
 
 /**
- * Reserves one AI scoring call for a prospect before it is made: under the workspace lock, refuses when today's
- * (UTC) scorings reached the site ceiling or WORKSPACE_DAILY_SCORING, else writes `scoredAt = now`. With
- * `oncePerDay`, also refuses a prospect already scored today (a rewrite counts once per prospect per day).
+ * Reserves one AI call for a prospect before it is made: under the workspace lock, refuses when today's (UTC) AI
+ * calls reached the site ceiling or WORKSPACE_DAILY_SCORING. A discovery scoring writes `scoredAt = now`; a
+ * `rewrite` writes `rewrittenAt = now` instead (scoredAt keeps the discovery time) and is refused when the prospect
+ * was already rewritten today, so a draft is rewritten at most once per prospect per day.
  */
 export async function reserveScoring(
-  input: { workspaceId: string; siteProjectId: string; prospectId: string; siteDailyCeiling: number; oncePerDay?: boolean },
+  input: { workspaceId: string; siteProjectId: string; prospectId: string; siteDailyCeiling: number; rewrite?: boolean },
   now: Date
 ): Promise<boolean> {
   return prisma.$transaction(async (tx) => {
@@ -88,16 +98,13 @@ export async function reserveScoring(
     const [site, workspace] = await scoredToday(tx, input.workspaceId, input.siteProjectId, now);
     if (site >= input.siteDailyCeiling || workspace >= WORKSPACE_DAILY_SCORING) return false;
 
-    const notScoredToday: Prisma.ProspectWhereInput = { OR: [{ scoredAt: null }, { scoredAt: { lt: utcDayStart(now) } }] };
-    const { count } = await tx.prospect.updateMany({
-      where: {
-        id: input.prospectId,
-        siteProjectId: input.siteProjectId,
-        workspaceId: input.workspaceId,
-        ...(input.oncePerDay ? notScoredToday : {})
-      },
-      data: { scoredAt: now }
-    });
+    const row = { id: input.prospectId, siteProjectId: input.siteProjectId, workspaceId: input.workspaceId };
+    const { count } = input.rewrite
+      ? await tx.prospect.updateMany({
+          where: { ...row, OR: [{ rewrittenAt: null }, { rewrittenAt: { lt: utcDayStart(now) } }] },
+          data: { rewrittenAt: now }
+        })
+      : await tx.prospect.updateMany({ where: row, data: { scoredAt: now } });
     return count === 1;
   });
 }

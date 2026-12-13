@@ -263,9 +263,14 @@ export function buildSocialPostsUserPrompt(context: SocialPostsGenerationContext
   ].join("\n");
 }
 
+/** The prospecting profile stores an ISO code ("es"); the model gets the language name ("Spanish"). */
+function prospectLanguageName(code: string | null | undefined) {
+  return getTranslationLanguageLabel(valueOrFallback(code, "en"));
+}
+
 export function buildProspectAssessmentSystemPrompt(context: ProspectAssessmentContext) {
   const { profile, brand } = context;
-  const language = valueOrFallback(profile.language, "English");
+  const language = prospectLanguageName(profile.language);
   const siteName = valueOrFallback(brand.siteName, "the site");
   const links = profile.links.length > 0 ? profile.links.join("\n") : "(none)";
   return [
@@ -333,7 +338,7 @@ export function buildProspectQueriesSystemPrompt(context: ProspectQueriesContext
   const { profile } = context;
   return [
     "You write web search queries that find businesses who would be customers of the offer below.",
-    `Write the queries in this exact language: ${valueOrFallback(profile.language, "English")}.`,
+    `Write the queries in this exact language: ${prospectLanguageName(profile.language)}.`,
     "Offer: " + valueOrFallback(profile.offer),
     "Ideal target: " + valueOrFallback(profile.target),
     "Locations: " + (profile.locations.length > 0 ? profile.locations.join(", ") : "not specified"),

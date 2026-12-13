@@ -159,7 +159,8 @@ test("domain history across sites: 30-day window, same text never, reopen after 
   const row = await prisma.prospect.findUniqueOrThrow({ where: { id: pA.id } });
   assert.equal(row.status, "NEW");
   assert.equal(row.attemptId, null);
-  assert.equal(row.sentVia, null);
+  // The channel of the email already delivered is kept, so its token still suppresses by it.
+  assert.equal(row.sentVia, "SMTP");
   assert.equal(await claim.reopenProspect(reopen, later), "not_sent");
   assert.equal(await prisma.prospectSentHash.count({ where: { workspaceId: "pc_wa", domain: "cross.pc-test.io" } }), 1);
 });
@@ -331,15 +332,34 @@ async function quotaError(workspaceId: string, now: Date): Promise<{ code: strin
   }
 }
 
-test("a once-per-day reservation refuses a prospect scored today and allows one scored yesterday", { skip }, async () => {
+test("a rewrite reservation: once per prospect per day, sets rewrittenAt not scoredAt, and counts toward the ceilings", { skip }, async () => {
   const now = new Date();
-  const p = await prospect("pc_sb", "pc_wb", "once.pc-test.io", { scoredAt: new Date(now.getTime() - DAY) });
-  const input = { workspaceId: "pc_wb", siteProjectId: "pc_sb", prospectId: p.id, siteDailyCeiling: 100, oncePerDay: true };
+  const discoveredAt = new Date(now.getTime() - 60_000);
+  // Discovered (scored) today: it can still be rewritten once today.
+  const p = await prospect("pc_sb", "pc_wb", "once.pc-test.io", { scoredAt: discoveredAt });
+  const input = { workspaceId: "pc_wb", siteProjectId: "pc_sb", prospectId: p.id, siteDailyCeiling: 100, rewrite: true };
   assert.equal(await quota.reserveScoring(input, now), true);
+  let row = await prisma.prospect.findUniqueOrThrow({ where: { id: p.id } });
+  assert.equal(row.scoredAt?.getTime(), discoveredAt.getTime());
+  assert.equal(row.rewrittenAt?.getTime(), now.getTime());
   assert.equal(await quota.reserveScoring(input, now), false);
-  assert.equal((await prisma.prospect.findUniqueOrThrow({ where: { id: p.id } })).scoredAt?.getTime(), now.getTime());
-  // Without oncePerDay (discovery) the same prospect can still be reserved.
-  assert.equal(await quota.reserveScoring({ ...input, oncePerDay: false }, now), true);
+  // Tomorrow it can be rewritten again.
+  const tomorrow = new Date(now.getTime() + DAY);
+  assert.equal(await quota.reserveScoring(input, tomorrow), true);
+  row = await prisma.prospect.findUniqueOrThrow({ where: { id: p.id } });
+  assert.equal(row.rewrittenAt?.getTime(), tomorrow.getTime());
+
+  await prisma.prospect.delete({ where: { id: p.id } });
+
+  // The ceiling counts scorings plus rewrites: one prospect scored and rewritten today is 2 AI calls.
+  const q = await prospect("pc_sb", "pc_wb", "ceiling.pc-test.io", { scoredAt: now, rewrittenAt: now });
+  const other = await prospect("pc_sb", "pc_wb", "other.pc-test.io");
+  const site = { workspaceId: "pc_wb", siteProjectId: "pc_sb" };
+  assert.equal(await quota.scoringCeilingReached({ ...site, siteDailyCeiling: 2 }, now), true);
+  assert.equal(await quota.scoringCeilingReached({ ...site, siteDailyCeiling: 3 }, now), false);
+  assert.equal(await quota.reserveScoring({ ...site, prospectId: other.id, siteDailyCeiling: 2 }, now), false);
+  assert.equal(await quota.reserveScoring({ ...site, prospectId: other.id, siteDailyCeiling: 3 }, now), true);
+  await prisma.prospect.deleteMany({ where: { id: { in: [q.id, other.id] } } });
 });
 
 test("monthly prospect quota per plan", { skip }, async () => {
@@ -456,6 +476,21 @@ test("an UNKNOWN manual send retried after an unsubscribe gets workspace rows on
   const values = ["info@retry-unsub-manual.pc-test.io", "retry-unsub-manual.pc-test.io"];
   assert.equal(await prisma.prospectSuppression.count({ where: { value: { in: values }, workspaceId: null } }), 0);
   assert.equal(await prisma.prospectSuppression.count({ where: { value: { in: values }, workspaceId: "pc_wc" } }), 2);
+});
+
+test("the token of an SMTP email still creates global rows after the prospect is reopened", { skip }, async () => {
+  const now = new Date();
+  const p = await prospect("pc_sa1", "pc_wa", "reopen-unsub.pc-test.io");
+  await send(p, "Reopen unsub body.", new Date(now.getTime() - 40 * DAY));
+  assert.equal(await claim.reopenProspect({ prospectId: p.id, siteProjectId: p.siteProjectId, workspaceId: p.workspaceId }, now), "ok");
+  const { POST } = await import("../app/api/public/unsubscribe/[token]/route");
+  const response = await POST(new Request(`http://localhost/api/public/unsubscribe/${p.unsubscribeToken}`, { method: "POST" }), {
+    params: Promise.resolve({ token: p.unsubscribeToken })
+  });
+  assert.equal(response.status, 200);
+  const values = ["info@reopen-unsub.pc-test.io", "reopen-unsub.pc-test.io"];
+  assert.equal(await prisma.prospectSuppression.count({ where: { value: { in: values }, workspaceId: null } }), 2);
+  assert.equal((await prisma.prospect.findUniqueOrThrow({ where: { id: p.id } })).status, "SUPPRESSED");
 });
 
 test("reopening a REPLIED prospect clears repliedAt", { skip }, async () => {

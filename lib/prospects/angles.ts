@@ -42,6 +42,7 @@ export function planAngleSave(
     }
   });
   if (plan.update.some((u) => !active.has(u.id))) return "unknown_angle";
+  if (kept.size !== plan.update.length) return "unknown_angle"; // same id submitted twice
   plan.archive = activeIds.filter((id) => !kept.has(id));
   return plan;
 }

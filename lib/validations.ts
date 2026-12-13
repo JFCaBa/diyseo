@@ -488,6 +488,9 @@ export const ProspectAssessmentSchema = z.object({
 });
 export type ProspectAssessment = z.infer<typeof ProspectAssessmentSchema>;
 
+export const ProspectReplyClassSchema = z.object({ replyClass: z.enum(["INTERESTED", "INFO_REQUEST", "NOT_INTERESTED", "STOP", "OTHER"]) });
+export type ReplyClassValue = z.infer<typeof ProspectReplyClassSchema>["replyClass"];
+
 export const ProspectQueriesSchema = z.object({
   queries: z.array(z.string().min(3).max(120)).min(1).max(20),
   // Profile suggestions beyond the queries: optional, so a model that leaves one out still gives the queries.

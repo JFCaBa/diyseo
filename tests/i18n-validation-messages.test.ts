@@ -32,7 +32,7 @@ function emittedMessages() {
   assert.ok(schemas.length > 30, "expected the exported schemas of lib/validations.ts");
 
   // AI answer schemas: validated against model output and fed back to the model on retry, never shown to users.
-  const AI_ONLY = new Set(["ProspectAssessmentSchema", "ProspectQueriesSchema"]);
+  const AI_ONLY = new Set(["ProspectAssessmentSchema", "ProspectQueriesSchema", "ProspectReplyClassSchema"]);
 
   for (const [name, schema] of schemas) {
     if (AI_ONLY.has(name)) continue;

@@ -4,10 +4,12 @@ import {
   buildProspectAssessmentSystemPrompt,
   buildProspectAssessmentUserPrompt,
   buildProspectQueriesSystemPrompt,
-  buildProspectQueriesUserPrompt
+  buildProspectQueriesUserPrompt,
+  buildProspectReplySystemPrompt,
+  buildProspectReplyUserPrompt
 } from "@/lib/ai/prompts";
-import type { ProspectAssessmentContext, ProspectQueriesContext } from "@/lib/ai/types";
-import { ProspectAssessmentSchema, ProspectQueriesSchema, type ProspectAssessment, type ProspectProfileSuggestionAI } from "@/lib/validations";
+import type { ProspectAssessmentContext, ProspectQueriesContext, ProspectReplyContext } from "@/lib/ai/types";
+import { ProspectAssessmentSchema, ProspectQueriesSchema, ProspectReplyClassSchema, type ReplyClassValue, type ProspectAssessment, type ProspectProfileSuggestionAI } from "@/lib/validations";
 
 type RequestJson = (systemText: string, userText: string) => Promise<unknown>;
 
@@ -36,4 +38,9 @@ export function requestProspectQueries(
   context: ProspectQueriesContext
 ): Promise<ProspectProfileSuggestionAI> {
   return requestValidated(requestJson, ProspectQueriesSchema, buildProspectQueriesSystemPrompt(context), buildProspectQueriesUserPrompt());
+}
+
+export async function requestProspectReplyClass(requestJson: RequestJson, context: ProspectReplyContext): Promise<ReplyClassValue> {
+  const out = await requestValidated(requestJson, ProspectReplyClassSchema, buildProspectReplySystemPrompt(), buildProspectReplyUserPrompt(context));
+  return out.replyClass;
 }

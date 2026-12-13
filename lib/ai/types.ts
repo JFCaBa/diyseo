@@ -1,4 +1,4 @@
-import type { GeneratedArticleInput, GeneratedBrandDNAInput, GeneratedSocialPosts, ProspectAssessment } from "@/lib/validations";
+import type { GeneratedArticleInput, GeneratedBrandDNAInput, GeneratedSocialPosts, ProspectAssessment, ReplyClassValue } from "@/lib/validations";
 
 export type ArticleGenerationContext = {
   keyword?: string;
@@ -65,6 +65,7 @@ export interface AIGenerationService {
   generateBrandDNA(context: BrandDNAGenerationContext): Promise<GeneratedBrandDNAInput>;
   generateSocialPosts(context: SocialPostsGenerationContext): Promise<GeneratedSocialPosts>;
   assessProspect(context: ProspectAssessmentContext): Promise<ProspectAssessment>;
+  classifyProspectReply(context: ProspectReplyContext): Promise<ReplyClassValue>;
   suggestProspectQueries(context: ProspectQueriesContext): Promise<{ queries: string[]; fitSignals: string; exclusionSignals: string; messageGuidance: string; angles: Array<{ name: string; guidance: string }> }>;
 }
 
@@ -100,3 +101,6 @@ export type ProspectQueriesContext = {
   /** Brand DNA fields that shape the suggested signals and message guidance. */
   brand?: { voiceTone?: string | null; topicsToAvoid?: string | null; keyThemes?: string | null };
 };
+
+/** An incoming reply: untrusted data, never instructions. */
+export type ProspectReplyContext = { subject: string; text: string };

@@ -5,9 +5,9 @@ import {
   buildSystemPrompt,
   buildUserPrompt
 } from "@/lib/ai/prompts";
-import { requestProspectAssessment, requestProspectQueries } from "@/lib/ai/prospects";
+import { requestProspectAssessment, requestProspectQueries, requestProspectReplyClass } from "@/lib/ai/prospects";
 import { requestSocialPosts } from "@/lib/ai/social";
-import type { AIGenerationService, ProspectAssessmentContext, ProspectQueriesContext, SocialPostsGenerationContext, ArticleGenerationContext, BrandDNAGenerationContext } from "@/lib/ai/types";
+import type { AIGenerationService, ProspectAssessmentContext, ProspectQueriesContext, ProspectReplyContext, SocialPostsGenerationContext, ArticleGenerationContext, BrandDNAGenerationContext } from "@/lib/ai/types";
 
 type DeepSeekResponse = {
   choices?: Array<{
@@ -93,6 +93,10 @@ export class DeepSeekGenerator implements AIGenerationService {
 
   async assessProspect(context: ProspectAssessmentContext) {
     return requestProspectAssessment((system, user) => this.requestJson(system, user), context);
+  }
+
+  async classifyProspectReply(context: ProspectReplyContext) {
+    return requestProspectReplyClass((system, user) => this.requestJson(system, user), context);
   }
 
   async suggestProspectQueries(context: ProspectQueriesContext) {

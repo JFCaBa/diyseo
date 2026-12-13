@@ -9,6 +9,7 @@ import { suppressionValuesFor } from "@/lib/prospects/suppression";
 import { lockWorkspace } from "@/lib/quota";
 
 const WINDOW_MS = REPLY_WINDOW_DAYS * 24 * 60 * 60 * 1000;
+const SUBJECT_MAX = 300;
 const OPEN_STATUSES = ["SENT", "REPLIED"] as const;
 
 export type ReplyMatch = { prospectId: string; strength: "STRONG" | "WEAK" };
@@ -58,7 +59,7 @@ export type ApplyReplyInput = {
 
 export async function applyReply(input: ApplyReplyInput, _now: Date): Promise<"recorded" | "enriched" | "ignored"> {
   const scope = { id: input.prospectId, siteProjectId: input.siteId, workspaceId: input.workspaceId };
-  const fields = { replyMatch: input.strength, replySubject: input.subject, replySnippet: snippetOf(input.text) };
+  const fields = { replyMatch: input.strength, replySubject: input.subject.slice(0, SUBJECT_MAX), replySnippet: snippetOf(input.text) };
   return prisma.$transaction(async (tx) => {
     await lockWorkspace(tx, input.workspaceId);
     const recorded = await tx.prospect.updateMany({
@@ -119,7 +120,10 @@ export async function suppressReplyStop(
   p: { workspaceId: string; email: string; domain: string },
   reason: "REPLY_STOP" | "MANUAL"
 ) {
-  const values = suppressionValuesFor({ email: p.email, domain: p.domain }).sort();
+  const values = suppressionValuesFor({ email: p.email, domain: p.domain })
+    .filter((v) => v.includes("@") || !isFreeProvider(v))
+    .sort();
+  if (values.length === 0) return;
   await tx.prospectSuppression.createMany({
     data: values.map((value) => ({ workspaceId: p.workspaceId, value, kind: value.includes("@") ? "EMAIL" : "DOMAIN", reason })),
     skipDuplicates: true

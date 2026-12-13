@@ -25,6 +25,12 @@ export async function prospectAllowance(workspaceId: string, now: Date = new Dat
   return { limit, used };
 }
 
+/** Whether the workspace's plan in force includes prospecting: unlimited (COMP) or a monthly cap above zero. */
+export async function prospectingIncluded(workspaceId: string, now: Date = new Date()): Promise<boolean> {
+  const { limit } = await planFor(prisma, workspaceId, now);
+  return limit === null || limit > 0;
+}
+
 /**
  * Takes the workspace lock and throws a QuotaError when no prospect is left this month. The caller sets
  * `countedAt: now` on the prospect in the same transaction, so two parallel drafts cannot both take the last one.

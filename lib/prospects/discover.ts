@@ -1,5 +1,3 @@
-import { randomBytes } from "node:crypto";
-
 import { Prisma, type PrismaClient, type ProspectProfile, type ProspectStatus } from "@prisma/client";
 
 import { getAIGenerationService } from "@/lib/ai";
@@ -14,6 +12,7 @@ import {
   RUN_DEADLINE_MS,
   RUN_LEASE_MS,
   SCORING_FACTOR,
+  newUnsubscribeToken,
   passesFit,
   type ProspectSignals
 } from "@/lib/prospects/rules";
@@ -82,10 +81,6 @@ async function hasProspectQuota(workspaceId: string, now: Date): Promise<boolean
 
 function isExcludedDomain(domain: string, excluded: string[]): boolean {
   return excluded.some((entry) => registrableDomain(entry) === domain);
-}
-
-function newUnsubscribeToken(): string {
-  return randomBytes(24).toString("base64url");
 }
 
 /** Profile, brand and scope for one site, or null when the site has no prospecting profile. */

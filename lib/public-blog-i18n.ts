@@ -45,6 +45,13 @@ export type BlogStrings = {
   headerBlogLink: string;
   sitemapLabel: string;
   feedDescription: (name: string) => string;
+  // The /u/[token] unsubscribe page: says nothing about the sender beyond "this sender".
+  unsubscribeTitle: string;
+  unsubscribeIntro: string;
+  unsubscribeButton: string;
+  unsubscribeWorking: string;
+  unsubscribeDone: string;
+  unsubscribeError: string;
 };
 
 const STRINGS: Record<BlogLocale, BlogStrings> = {
@@ -64,7 +71,13 @@ const STRINGS: Record<BlogLocale, BlogStrings> = {
     viewingTranslation: (language) => `Viewing translation: ${language}`,
     headerBlogLink: "Blog",
     sitemapLabel: "Sitemap",
-    feedDescription: (name) => `Latest articles from ${name}`
+    feedDescription: (name) => `Latest articles from ${name}`,
+    unsubscribeTitle: "Unsubscribe",
+    unsubscribeIntro: "Do you want to stop receiving these emails?",
+    unsubscribeButton: "Unsubscribe",
+    unsubscribeWorking: "Unsubscribing…",
+    unsubscribeDone: "Done. You won't receive more emails from this sender.",
+    unsubscribeError: "Something went wrong. Please try again."
   },
   es: {
     blogTitle: (name) => `Blog de ${name}`,
@@ -83,7 +96,13 @@ const STRINGS: Record<BlogLocale, BlogStrings> = {
     viewingTranslation: (language) => `Traducción: ${language}`,
     headerBlogLink: "Blog",
     sitemapLabel: "Mapa del sitio",
-    feedDescription: (name) => `Últimos artículos de ${name}`
+    feedDescription: (name) => `Últimos artículos de ${name}`,
+    unsubscribeTitle: "Darse de baja",
+    unsubscribeIntro: "¿Quieres dejar de recibir estos correos?",
+    unsubscribeButton: "Darme de baja",
+    unsubscribeWorking: "Procesando…",
+    unsubscribeDone: "Hecho. No recibirás más correos de este remitente.",
+    unsubscribeError: "Algo ha fallado. Inténtalo de nuevo."
   },
   pt: {
     blogTitle: (name) => `Blog de ${name}`,
@@ -102,7 +121,13 @@ const STRINGS: Record<BlogLocale, BlogStrings> = {
     viewingTranslation: (language) => `Tradução: ${language}`,
     headerBlogLink: "Blog",
     sitemapLabel: "Mapa do site",
-    feedDescription: (name) => `Artigos mais recentes de ${name}`
+    feedDescription: (name) => `Artigos mais recentes de ${name}`,
+    unsubscribeTitle: "Cancelar subscrição",
+    unsubscribeIntro: "Queres deixar de receber estes emails?",
+    unsubscribeButton: "Cancelar subscrição",
+    unsubscribeWorking: "A processar…",
+    unsubscribeDone: "Feito. Não vais receber mais emails deste remetente.",
+    unsubscribeError: "Algo correu mal. Tenta novamente."
   },
   fr: {
     blogTitle: (name) => `Blog de ${name}`,
@@ -121,7 +146,13 @@ const STRINGS: Record<BlogLocale, BlogStrings> = {
     viewingTranslation: (language) => `Traduction\u00a0: ${language}`,
     headerBlogLink: "Blog",
     sitemapLabel: "Plan du site",
-    feedDescription: (name) => `Derniers articles de ${name}`
+    feedDescription: (name) => `Derniers articles de ${name}`,
+    unsubscribeTitle: "Se désabonner",
+    unsubscribeIntro: "Vous ne souhaitez plus recevoir ces e-mails\u00a0?",
+    unsubscribeButton: "Me désabonner",
+    unsubscribeWorking: "Traitement en cours…",
+    unsubscribeDone: "C’est fait. Vous ne recevrez plus d’e-mails de cet expéditeur.",
+    unsubscribeError: "Une erreur s’est produite. Veuillez réessayer."
   }
 };
 

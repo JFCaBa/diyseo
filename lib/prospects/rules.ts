@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 
 export type ProspectStatus =
   | "QUEUED"
@@ -33,6 +33,11 @@ export function bodyHash(body: string): string {
     .replace(/\s+/g, " ")
     .trim();
   return createHash("sha256").update(normalized).digest("hex");
+}
+
+/** The random, unguessable id behind a prospect's unsubscribe link. */
+export function newUnsubscribeToken(): string {
+  return randomBytes(24).toString("base64url");
 }
 
 export function effectiveProspectStatus(

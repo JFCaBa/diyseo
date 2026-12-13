@@ -5,6 +5,9 @@ import { SEARCH_COUNTRY_OPTIONS, SEARCH_LANGUAGE_OPTIONS } from "@/lib/search-lo
 import { TRANSLATION_LANGUAGE_OPTIONS } from "@/lib/translations";
 import { SOCIAL_LIMITS, countHashtags } from "@/lib/social/limits";
 import { PLACEHOLDER_DOMAIN_MESSAGE, isPlaceholderDomain } from "@/lib/site-domain";
+import { isVerifiableHost } from "@/lib/install-methods/site-host";
+import { registrableDomain } from "@/lib/prospects/domain";
+import { MAX_DAILY_LIMIT } from "@/lib/prospects/rules";
 
 function normalizeGeneratedText(value: string) {
   return value.trim().replace(/\s+/g, " ");
@@ -488,3 +491,167 @@ export type ProspectAssessment = z.infer<typeof ProspectAssessmentSchema>;
 export const ProspectQueriesSchema = z.object({
   queries: z.array(z.string().min(3).max(120)).min(1).max(20)
 });
+
+// Prospecting forms. Lists are textareas, one entry per line; checkboxes are "on" when ticked and absent otherwise.
+
+const PROSPECT_LANGUAGES = ["en", "es", "pt", "fr"] as const;
+const PROSPECT_TEXT_MAX = 2000;
+
+function splitLines(value: string): string[] {
+  return [...new Set(value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean))];
+}
+
+function lineList(maxItems: number, item: z.ZodString | z.ZodEffects<z.ZodString>, message: string) {
+  return z.string().default("").transform(splitLines).pipe(z.array(item).max(maxItems, message));
+}
+
+function isHttpsUrl(value: string): boolean {
+  try {
+    return new URL(value).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+const checkbox = z
+  .string()
+  .optional()
+  .transform((value) => value === "on");
+
+const prospectText = z.string().trim().max(PROSPECT_TEXT_MAX, "Each text can have at most 2000 characters.").default("");
+
+const prospectLanguage = z
+  .string()
+  .refine((value): value is (typeof PROSPECT_LANGUAGES)[number] => (PROSPECT_LANGUAGES as readonly string[]).includes(value), "Choose English, Spanish, Portuguese or French.");
+
+const LOCATIONS_LIMIT = "Add up to 20 locations, one per line, each up to 120 characters.";
+
+export const ProspectProfileSchema = z.object({
+  siteId: z.string().min(1),
+  offer: z.string().trim().min(1, "Describe what you offer.").max(PROSPECT_TEXT_MAX, "Each text can have at most 2000 characters."),
+  target: z.string().trim().min(1, "Describe who you want to reach.").max(PROSPECT_TEXT_MAX, "Each text can have at most 2000 characters."),
+  fitSignals: prospectText,
+  exclusionSignals: prospectText,
+  messageGuidance: prospectText,
+  locations: lineList(20, z.string().max(120, LOCATIONS_LIMIT), LOCATIONS_LIMIT),
+  links: lineList(
+    5,
+    z.string().max(500, "Add up to 5 links, one per line.").refine(isHttpsUrl, "Each link must be a full address starting with https://."),
+    "Add up to 5 links, one per line."
+  ),
+  queries: lineList(
+    20,
+    z.string().max(120, "Add up to 20 search queries, one per line, each up to 120 characters."),
+    "Add up to 20 search queries, one per line, each up to 120 characters."
+  ),
+  excludedDomains: lineList(
+    100,
+    z.string().max(253, "Each excluded domain must be a domain such as example.com.").refine((value) => registrableDomain(value) !== null, "Each excluded domain must be a domain such as example.com."),
+    "Add up to 100 excluded domains, one per line."
+  ),
+  dailyLimit: z.coerce
+    .number()
+    .int("The daily limit must be a whole number from 1 to 30.")
+    .min(1, "The daily limit must be a whole number from 1 to 30.")
+    .max(MAX_DAILY_LIMIT, "The daily limit must be a whole number from 1 to 30."),
+  language: prospectLanguage,
+  country: z.string().trim().toLowerCase().regex(/^[a-z]{2}$/, "Choose a country (two-letter code)."),
+  signature: z.string().trim().min(10, "The signature must be between 10 and 600 characters.").max(600, "The signature must be between 10 and 600 characters."),
+  enabled: checkbox,
+  acknowledge: checkbox
+});
+
+/** Optional current form values; anything missing is prefilled from the saved profile or the Brand DNA. */
+export const SuggestProspectProfileSchema = z.object({
+  siteId: z.string().min(1),
+  offer: prospectText,
+  target: prospectText,
+  locations: lineList(20, z.string().max(120, LOCATIONS_LIMIT), LOCATIONS_LIMIT),
+  language: z.string().default("")
+});
+
+const MAIL_FROM_INVALID = "Enter a valid sender email address.";
+const MAIL_REPLY_TO_INVALID = "Enter a valid reply-to email address, or leave it empty.";
+
+export const MailConnectionSchema = z.object({
+  siteId: z.string().min(1),
+  host: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .min(1, "Enter the mail server address.")
+    .max(253, "The mail server address is not valid.")
+    .refine(isVerifiableHost, "The mail server address is not valid."),
+  port: z.coerce.number().refine((port) => port === 465 || port === 587, "The port must be 465 or 587."),
+  username: z.string().trim().min(1, "Enter the mail username, up to 254 characters.").max(254, "Enter the mail username, up to 254 characters."),
+  // Empty on update keeps the stored password. Never trimmed: spaces can be part of it.
+  password: z.string().max(500, "The mail password is too long.").default(""),
+  fromName: z.string().trim().min(1, "Enter the sender name, up to 100 characters.").max(100, "Enter the sender name, up to 100 characters."),
+  fromAddress: z.string().trim().max(254, MAIL_FROM_INVALID).email(MAIL_FROM_INVALID),
+  replyTo: z
+    .string()
+    .trim()
+    .max(254, MAIL_REPLY_TO_INVALID)
+    .default("")
+    .refine((value) => value === "" || z.string().email().safeParse(value).success, MAIL_REPLY_TO_INVALID)
+    .transform((value) => value || null)
+});
+
+export const ProspectIdSchema = z.object({ siteId: z.string().min(1), prospectId: z.string().min(1) });
+
+export const ProspectDraftSchema = z.object({
+  siteId: z.string().min(1),
+  prospectId: z.string().min(1),
+  subject: z
+    .string()
+    .trim()
+    .min(1, "Write a subject of up to 120 characters.")
+    .max(120, "Write a subject of up to 120 characters.")
+    .refine((subject) => !isDeceptiveSubject(subject), "The subject cannot start with Re:, Fwd: or Fw:."),
+  body: z
+    .string()
+    .trim()
+    .min(1, "Write a message of up to 1200 characters.")
+    .max(1200, "Write a message of up to 1200 characters.")
+    .refine((body) => body.split(/\s+/).filter(Boolean).length <= 120, "The message can have at most 120 words.")
+});
+
+export const MarkProspectRepliedSchema = z.object({
+  siteId: z.string().min(1),
+  prospectId: z.string().min(1),
+  replied: z
+    .string()
+    .refine((value) => value === "true" || value === "false", "Invalid input")
+    .transform((value) => value === "true")
+});
+
+export const ResolveUnknownProspectSchema = z.object({
+  siteId: z.string().min(1),
+  prospectId: z.string().min(1),
+  outcome: z
+    .string()
+    .refine((value): value is "sent" | "retry" => value === "sent" || value === "retry", "Invalid input")
+});
+
+export const SUPPRESSION_IMPORT_MAX = 1000;
+
+export const SuppressionEntrySchema = z.object({ siteId: z.string().min(1), value: z.string().max(500, "Enter an email address or a domain.") });
+
+export const ImportSuppressionsSchema = z.object({
+  siteId: z.string().min(1),
+  values: z
+    .string()
+    .default("")
+    .transform(splitLines)
+    .pipe(z.array(z.string()).max(SUPPRESSION_IMPORT_MAX, "Paste at most 1000 lines."))
+});
+
+/** One suppression line: an email (lowercased) or a domain/URL (its registrable domain); null when neither. */
+export function parseSuppressionEntry(raw: string): { value: string; kind: "EMAIL" | "DOMAIN" } | null {
+  const value = raw.trim().toLowerCase();
+  if (!value || value.length > 254) return null;
+  if (value.includes("@")) return z.string().email().safeParse(value).success ? { value, kind: "EMAIL" } : null;
+  if (/\s/.test(value)) return null;
+  const domain = registrableDomain(value);
+  return domain ? { value: domain, kind: "DOMAIN" } : null;
+}

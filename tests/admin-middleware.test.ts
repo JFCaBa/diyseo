@@ -28,3 +28,8 @@ test("/blog stays public", () => {
   const res = middleware(request("/blog"));
   assert.equal(res.headers.get("x-middleware-next"), "1");
 });
+
+test("/u/<token> (unsubscribe page) is public", () => {
+  const res = middleware(request("/u/abc"));
+  assert.equal(res.headers.get("x-middleware-next"), "1");
+});

@@ -531,6 +531,22 @@ const checkbox = z
   .optional()
   .transform((value) => value === "on");
 
+const PAIN_POINTS_LINES = "Add up to 4 problems, one per line.";
+const PAIN_POINTS_LENGTH = "The problems can have at most 600 characters.";
+const OBJECTION_LENGTH = "The objection can have at most 300 characters.";
+
+/** Up to 4 non-empty lines and 600 characters, stored as one string with one problem per line. */
+const painPointsField = z
+  .string()
+  .default("")
+  .transform((raw, ctx) => {
+    const lines = raw.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    const text = lines.join("\n");
+    if (lines.length > 4) ctx.addIssue({ code: "custom", message: PAIN_POINTS_LINES });
+    if (text.length > 600) ctx.addIssue({ code: "custom", message: PAIN_POINTS_LENGTH });
+    return text;
+  });
+
 const prospectText = z.string().trim().max(PROSPECT_TEXT_MAX, "Each text can have at most 2000 characters.").default("");
 
 const prospectLanguage = z
@@ -578,6 +594,8 @@ export const ProspectProfileSchema = z.object({
   fitSignals: prospectText,
   exclusionSignals: prospectText,
   messageGuidance: prospectText,
+  painPoints: painPointsField,
+  objection: z.string().trim().max(300, OBJECTION_LENGTH).default(""),
   angles: anglesField,
   locations: lineList(20, z.string().max(120, LOCATIONS_LIMIT), LOCATIONS_LIMIT),
   links: lineList(

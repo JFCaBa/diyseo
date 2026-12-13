@@ -89,3 +89,32 @@ test("ProspectProfileSchema rejects bad angles", () => {
   assert.equal(many.success, false);
   assert.equal(!many.success && many.error.issues[0]?.message, "You can have at most 3 angles.");
 });
+
+test("ProspectProfileSchema trims painPoints and objection", () => {
+  const parsed = ProspectProfileSchema.parse({
+    ...baseProfile,
+    painPoints: "  Patients drop out after two sessions \n\nNo-shows  ",
+    objection: "  It does not replace your staff.  "
+  });
+  assert.equal(parsed.painPoints, "Patients drop out after two sessions\nNo-shows");
+  assert.equal(parsed.objection, "It does not replace your staff.");
+});
+
+test("ProspectProfileSchema defaults painPoints and objection to empty", () => {
+  const parsed = ProspectProfileSchema.parse(baseProfile);
+  assert.equal(parsed.painPoints, "");
+  assert.equal(parsed.objection, "");
+});
+
+test("ProspectProfileSchema limits painPoints to 4 non-empty lines and 600 characters", () => {
+  const messages = (input: Record<string, string>) => {
+    const r = ProspectProfileSchema.safeParse({ ...baseProfile, ...input });
+    return r.success ? [] : r.error.issues.map((i) => i.message);
+  };
+  assert.deepEqual(messages({ painPoints: "a\nb\nc\nd\ne" }), ["Add up to 4 problems, one per line."]);
+  assert.deepEqual(messages({ painPoints: "a\n\nb\n\n\nc\nd\n" }), []);
+  assert.deepEqual(messages({ painPoints: "x".repeat(601) }), ["The problems can have at most 600 characters."]);
+  assert.deepEqual(messages({ painPoints: "x".repeat(600) }), []);
+  assert.deepEqual(messages({ objection: "y".repeat(301) }), ["The objection can have at most 300 characters."]);
+  assert.deepEqual(messages({ objection: "y".repeat(300) }), []);
+});

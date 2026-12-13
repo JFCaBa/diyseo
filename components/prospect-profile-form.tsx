@@ -12,6 +12,8 @@ export type ProspectProfileValues = {
   fitSignals: string;
   exclusionSignals: string;
   messageGuidance: string;
+  painPoints: string;
+  objection: string;
   angles: Array<{ id?: string; clientKey?: string; name: string; guidance: string }>;
   /** Lists are edited one entry per line. */
   locations: string;
@@ -169,6 +171,16 @@ export function ProspectProfileForm({ siteId, initial, acknowledgedAt }: Props) 
             {t("prospects.profile.messageGuidance")}
             <textarea value={values.messageGuidance} onChange={set("messageGuidance")} rows={3} className={input} />
             <span className={hint}>{t("prospects.profile.messageGuidanceHint")}</span>
+          </label>
+          <label className={label}>
+            {t("prospects.profile.painPoints")}
+            <textarea value={values.painPoints} onChange={set("painPoints")} rows={4} className={input} />
+            <span className={hint}>{t("prospects.profile.painPointsHint")}</span>
+          </label>
+          <label className={label}>
+            {t("prospects.profile.objection")}
+            <textarea value={values.objection} onChange={set("objection")} rows={3} className={input} />
+            <span className={hint}>{t("prospects.profile.objectionHint")}</span>
           </label>
           <label className={label}>
             {t("prospects.profile.links")}

@@ -397,6 +397,8 @@ model ProspectProfile {
   exclusionSignals     String
   excludedDomains      String[]
   messageGuidance      String
+  painPoints           String    @default("")
+  objection            String    @default("")
   links                String[]
   queries              String[]
   signature            String

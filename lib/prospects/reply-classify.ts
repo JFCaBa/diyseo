@@ -77,8 +77,19 @@ export async function classifyReply(
   });
 }
 
-/** Retries failed classifications from the stored subject and snippet (the full text is never stored). */
-export async function classifyPending(siteId: string, workspaceId: string, deps: ClassifyDeps, now: Date, limit = 20): Promise<void> {
+/**
+ * Retries failed classifications from the stored subject and snippet (the full text is never stored). `shouldStop`
+ * (the caller's deadline) is checked before the first call and between prospects.
+ */
+export async function classifyPending(
+  siteId: string,
+  workspaceId: string,
+  deps: ClassifyDeps,
+  now: Date,
+  limit = 20,
+  shouldStop: () => boolean = () => false
+): Promise<void> {
+  if (shouldStop()) return;
   const rows = await prisma.prospect.findMany({
     where: {
       siteProjectId: siteId,
@@ -93,6 +104,7 @@ export async function classifyPending(siteId: string, workspaceId: string, deps:
     select: { id: true, replySubject: true, replySnippet: true }
   });
   for (const row of rows) {
+    if (shouldStop()) return;
     const out = await classifyReply({ workspaceId, prospectId: row.id, subject: row.replySubject ?? "", text: row.replySnippet ?? "" }, deps, now);
     if (out === "capped") return;
   }

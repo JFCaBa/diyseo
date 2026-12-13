@@ -12,6 +12,8 @@ export const SNIPPET_RETENTION_DAYS = 180;
 export const IMAP_LEASE_MS = 5 * 60_000;
 export const REPLIES_RUN_DEADLINE_MS = 90_000;
 export const REPLIES_MIN_GAP_MS = 10 * 60_000;
+/** One AI classification call made from the read run; a slower call counts as failed. */
+export const CLASSIFY_CALL_TIMEOUT_MS = 20_000;
 
 export function newMessageId(fromAddress: string, id: string): string {
   const at = fromAddress.lastIndexOf("@");

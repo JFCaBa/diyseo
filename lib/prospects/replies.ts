@@ -9,6 +9,7 @@ import { prospectingIncluded } from "@/lib/prospects/quota";
 import { applyBounce, applyReply, findBounceProspect, findReplyMatch } from "@/lib/prospects/replies-db";
 import {
   BODY_MAX_BYTES,
+  CLASSIFY_CALL_TIMEOUT_MS,
   FIRST_READ_MAX_DAYS,
   IMAP_LEASE_MS,
   MAX_MESSAGES_PER_CALL,
@@ -29,6 +30,9 @@ export type RepliesRunDeps = {
   classify: ClassifyDeps["classify"];
   decrypt: (encrypted: string) => string;
   now: () => Date;
+  /** Overrides for tests: the per-call classify timeout and the run deadline. */
+  classifyTimeoutMs?: number;
+  deadlineMs?: number;
 };
 
 type DueMailbox = { id: string; siteProjectId: string; workspaceId: string; imapCheckedAt: Date | null };
@@ -110,6 +114,24 @@ export async function purgeOldReplySnippets(now: Date): Promise<number> {
   return count;
 }
 
+/** Rejects when `classify` takes longer than `ms`, so one slow AI call cannot hold the run (classifyReply counts it as failed). */
+function withTimeout(classify: ClassifyDeps["classify"], ms: number): ClassifyDeps["classify"] {
+  return (ctx) =>
+    new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Reply classification timed out")), ms);
+      classify(ctx).then(
+        (value) => {
+          clearTimeout(timer);
+          resolve(value);
+        },
+        (error: unknown) => {
+          clearTimeout(timer);
+          reject(error);
+        }
+      );
+    });
+}
+
 function errorCode(error: unknown): ImapErrorCode {
   return error instanceof ImapConnectError ? error.code : "failed";
 }
@@ -123,7 +145,9 @@ export async function readRepliesForSite(claim: MailboxClaim, deps: RepliesRunDe
   const started = now.getTime();
   const { siteId, workspaceId } = claim;
   const result: RepliesRunResult = { read: 0, replies: 0, bounces: 0, classified: 0, error: null };
-  const classifyDeps: ClassifyDeps = { classify: deps.classify };
+  const classifyDeps: ClassifyDeps = { classify: withTimeout(deps.classify, deps.classifyTimeoutMs ?? CLASSIFY_CALL_TIMEOUT_MS) };
+  const deadlineMs = deps.deadlineMs ?? REPLIES_RUN_DEADLINE_MS;
+  const pastDeadline = () => deps.now().getTime() - started >= deadlineMs;
 
   // What the final write stores. `cursor` stays undefined when the mailbox was never opened (cursor unchanged).
   let cursor: { uidValidity: string; lastUid: number | null } | undefined;
@@ -159,7 +183,7 @@ export async function readRepliesForSite(claim: MailboxClaim, deps: RepliesRunDe
       const firstSent = first._min.sentAt;
       if (!firstSent) {
         // Nothing was ever sent over SMTP: no message so far can be a reply. Start after the current last UID.
-        cursor.lastUid = Math.max(reader.uidNext - 1, 0);
+        cursor.lastUid = Number.isFinite(reader.uidNext) ? Math.max(reader.uidNext - 1, 0) : null;
         return result;
       }
       const floor = now.getTime() - FIRST_READ_MAX_DAYS * DAY_MS;
@@ -175,9 +199,9 @@ export async function readRepliesForSite(claim: MailboxClaim, deps: RepliesRunDe
     }
 
     for (const item of [...items].sort((a, b) => a.uid - b.uid)) {
-      if (deps.now().getTime() - started >= REPLIES_RUN_DEADLINE_MS) break;
+      if (pastDeadline()) break;
       try {
-        await processItem(item, reader, claim, classifyDeps, now, result);
+        await processItem(item, reader, claim, classifyDeps, now, result, pastDeadline);
       } catch (error) {
         result.error = errorCode(error);
         console.error(`[prospect-replies] Message failed for site ${siteId}: ${describeError(error)}`);
@@ -187,25 +211,33 @@ export async function readRepliesForSite(claim: MailboxClaim, deps: RepliesRunDe
       cursor.lastUid = item.uid;
     }
 
-    await classifyPending(siteId, workspaceId, classifyDeps, now);
+    // Replies recorded past the deadline, or whose classification failed, are retried here or by the next run.
+    await classifyPending(siteId, workspaceId, classifyDeps, now, undefined, pastDeadline);
     return result;
+  } catch (error) {
+    // Escaped the run (a failed query, a broken reader): stored as an error, never as a clean check.
+    result.error = errorCode(error);
+    throw error;
   } finally {
-    // Only while this run still holds the lease claimDueMailbox gave it.
-    const held = { siteProjectId: siteId, imapLeaseUntil: claim.leaseUntil };
-    const done = await prisma.siteMailConnection.updateMany({
-      // And only if the settings were not saved meanwhile: a save resets the cursor for the new mailbox, which this
-      // run's cursor (read from the old one) must not overwrite.
-      where: { ...held, ...(readAt ? { updatedAt: readAt } : {}) },
-      data: {
-        ...(cursor ? { imapUidValidity: cursor.uidValidity, imapLastUid: cursor.lastUid } : {}),
-        imapCheckedAt: now,
-        imapError: result.error,
-        imapLeaseUntil: null
-      }
-    });
-    // Settings changed during the run: free the lease and leave cursor and error to the save.
-    if (done.count === 0 && readAt) await prisma.siteMailConnection.updateMany({ where: held, data: { imapCheckedAt: now, imapLeaseUntil: null } });
-    if (reader) await reader.close();
+    try {
+      // Only while this run still holds the lease claimDueMailbox gave it.
+      const held = { siteProjectId: siteId, imapLeaseUntil: claim.leaseUntil };
+      const done = await prisma.siteMailConnection.updateMany({
+        // And only if the settings were not saved meanwhile: a save resets the cursor for the new mailbox, which this
+        // run's cursor (read from the old one) must not overwrite.
+        where: { ...held, ...(readAt ? { updatedAt: readAt } : {}) },
+        data: {
+          ...(cursor ? { imapUidValidity: cursor.uidValidity, imapLastUid: cursor.lastUid } : {}),
+          imapCheckedAt: now,
+          imapError: result.error,
+          imapLeaseUntil: null
+        }
+      });
+      // Settings changed during the run: free the lease and leave cursor and error to the save.
+      if (done.count === 0 && readAt) await prisma.siteMailConnection.updateMany({ where: held, data: { imapCheckedAt: now, imapLeaseUntil: null } });
+    } finally {
+      if (reader) await reader.close();
+    }
   }
 }
 
@@ -216,7 +248,8 @@ async function processItem(
   claim: MailboxClaim,
   classifyDeps: ClassifyDeps,
   now: Date,
-  result: RepliesRunResult
+  result: RepliesRunResult,
+  pastDeadline: () => boolean
 ): Promise<void> {
   const { siteId, workspaceId } = claim;
   const h = summarizeHeaders(item);
@@ -246,6 +279,8 @@ async function processItem(
   );
   if (applied === "ignored") return;
   result.replies++;
+  // Past the deadline: the reply is kept, its classification waits for the next run's classifyPending.
+  if (pastDeadline()) return;
   const outcome = await classifyReply({ workspaceId, prospectId: match.prospectId, subject, text }, classifyDeps, now);
   if (outcome === "classified") result.classified++;
 }

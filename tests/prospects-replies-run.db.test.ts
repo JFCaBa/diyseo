@@ -78,7 +78,7 @@ function fixture(name: string, replace: Record<string, string> = {}): string {
   return text;
 }
 
-type Msg = { uid: number; eml: string; at?: Date; failSource?: boolean };
+type Msg = { uid: number; eml: string; at?: Date; failSource?: boolean; onSource?: () => void };
 
 function fakeReader(uidValidity: string, msgs: Msg[], uidNext = Math.max(0, ...msgs.map((m) => m.uid)) + 1) {
   const calls: string[] = [];
@@ -104,6 +104,7 @@ function fakeReader(uidValidity: string, msgs: Msg[], uidNext = Math.max(0, ...m
       const m = sorted.find((x) => x.uid === uid);
       if (!m) return Buffer.alloc(0);
       if (m.failSource) throw new Error("boom");
+      m.onSource?.();
       return Buffer.from(m.eml);
     },
     close: async () => {
@@ -393,4 +394,86 @@ test("claim takes a due mailbox and skips unverified, recently checked, leased a
   for (const id of ["rr_c_unverified", "rr_c_recent", "rr_c_disabled", "rr_c_leased", "rr_c_starter"]) assert.ok(!claimed.includes(id), id);
   assert.equal((await conn("rr_c_ok")).imapLeaseUntil?.getTime(), NOW.getTime() + 5 * 60_000);
   assert.equal(await r.claimDueMailbox(NOW).then((c) => c?.siteId === "rr_c_ok"), false);
+});
+
+test("a classify call slower than the timeout counts as failed and the run still finishes", { skip }, async () => {
+  await site("rr_f1", { imapUidValidity: "100", imapLastUid: 0 });
+  const p = await prospect("rr_f1", "ana@rr-slow.example");
+  const eml = fixture("reply-plain.eml", { "<orig@example.com>": p.messageId });
+  const { reader } = fakeReader("100", [{ uid: 1, eml }]);
+  let calls = 0;
+  const res = await r.readRepliesForSite(claimOf("rr_f1"), {
+    ...deps(reader).deps,
+    classify: async () => {
+      calls++;
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      return "INTERESTED" as const;
+    },
+    classifyTimeoutMs: 20
+  });
+  assert.deepEqual(res, { read: 1, replies: 1, bounces: 0, classified: 0, error: null });
+  assert.ok(calls >= 1);
+  const row = await prisma.prospect.findUniqueOrThrow({ where: { id: p.id } });
+  assert.equal(row.status, "REPLIED");
+  assert.equal(row.replyClass, null);
+  assert.ok(row.replyClassifyAttempts >= 1);
+  const c = await conn("rr_f1");
+  assert.equal(c.imapLastUid, 1);
+  assert.equal(c.imapLeaseUntil, null);
+});
+
+test("past the deadline a reply in progress is recorded without classifying, and the retry step makes no calls", { skip }, async () => {
+  await site("rr_f2", { imapUidValidity: "100", imapLastUid: 0 });
+  const pending = await prospect("rr_f2", "a@rr-pending.example");
+  await prisma.prospect.update({
+    where: { id: pending.id },
+    data: { status: "REPLIED", repliedAt: ARRIVED, repliedVia: "IMAP", replyMatch: "STRONG", replySubject: "Re", replySnippet: "hi" }
+  });
+  const p = await prospect("rr_f2", "ana@rr-late.example");
+  let clock = NOW;
+  const eml = fixture("reply-plain.eml", { "<orig@example.com>": p.messageId });
+  // The clock passes the deadline while the message body is being fetched.
+  const { reader } = fakeReader("100", [{ uid: 1, eml, onSource: () => void (clock = new Date(NOW.getTime() + 1000)) }]);
+  const d = deps(reader);
+  const res = await r.readRepliesForSite(claimOf("rr_f2"), { ...d.deps, now: () => clock, deadlineMs: 500 });
+  assert.deepEqual(res, { read: 1, replies: 1, bounces: 0, classified: 0, error: null });
+  assert.deepEqual(d.classified, []);
+  assert.equal((await prisma.prospect.findUniqueOrThrow({ where: { id: p.id } })).replyClassifyAttempts, 0);
+  assert.equal((await conn("rr_f2")).imapLastUid, 1);
+
+  // The next run retries both.
+  await lease("rr_f2");
+  const next = deps(fakeReader("100", []).reader);
+  await r.readRepliesForSite(claimOf("rr_f2"), next.deps);
+  assert.equal(next.classified.length, 2);
+});
+
+test("an exception escaping the run stores imapError failed, frees the lease and closes the reader", { skip }, async () => {
+  await site("rr_f3", { imapUidValidity: "100", imapLastUid: 4 });
+  let closed = false;
+  const reader = {
+    get uidValidity(): string {
+      throw new Error("broken");
+    },
+    uidNext: 5,
+    headersAfterUid: async () => [],
+    headersSince: async () => [],
+    source: async () => Buffer.alloc(0),
+    close: async () => void (closed = true)
+  } as MailboxReader;
+  await assert.rejects(r.readRepliesForSite(claimOf("rr_f3"), deps(reader).deps));
+  const c = await conn("rr_f3");
+  assert.equal(c.imapError, "failed");
+  assert.equal(c.imapLeaseUntil, null);
+  assert.equal(c.imapLastUid, 4);
+  assert.equal(closed, true);
+});
+
+test("with no SMTP send and a non-numeric uidNext, the cursor is stored as null", { skip }, async () => {
+  await site("rr_f4");
+  const { reader } = fakeReader("7", [], Number.NaN);
+  await r.readRepliesForSite(claimOf("rr_f4"), deps(reader).deps);
+  const c = await conn("rr_f4");
+  assert.equal(c.imapUidValidity, "7");
+  assert.equal(c.imapLastUid, null);
 });

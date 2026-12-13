@@ -60,6 +60,22 @@ The article page can turn an article into Facebook, Instagram, X and LinkedIn po
 - `GET /api/public/sites/[siteId]/social-image/[articleId]` is public: it serves a JPEG of the cover of PUBLISHED articles only, from local `/uploads` covers only (no remote fetch).
 - Deploy needs `SOCIAL_TOKEN_KEY` (`openssl rand -base64 32`); without it connecting and publishing fail closed, and drafts still work. Photo posts also need an absolute `NEXT_PUBLIC_APP_URL`, because Meta fetches the image from it.
 
+### Prospecting
+
+Finds businesses that fit a site's offer, drafts a first email for each and lets the user send it (spec: `docs/superpowers/specs/2026-12-12-prospecting-design.md`). Nothing is ever sent without the user pressing send.
+
+- Models: `ProspectProfile` (one per site: offer, target, queries, `dailyLimit` 10 by default and 30 at most, `enabled`, and the user's acknowledgement), `Prospect` (unique `(siteProjectId, domain)`; `countedAt` is what counts against the plan), `ProspectSentHash`, `ProspectSuppression` and `SiteMailConnection` (one per site; the SMTP password is AES-256-GCM with `SOCIAL_TOKEN_KEY`).
+- Code: `lib/prospects/*` (`discover` pipeline and run lease, `search` via Serper, `visit` + `extract`, `claim` send guardrails, `suppression`, `quota`, `smtp`, `rules` constants), actions in `lib/prospect-actions.ts`, and the inbox, settings and weekly report pages under `app/[siteId]/...`.
+- Runner: PM2 `diyseo-prospecting-worker` (`scripts/prospecting-worker.js`, every `PROSPECTING_INTERVAL_MINUTES`, 60 by default) POSTs `/api/internal/cron/prospecting` with `CRON_SECRET`. One site per call, leased for 15 minutes with a conditional update; a run stops starting new searches and candidates after 4 minutes. The worker calls again while the response says `more`, up to 50 calls per tick.
+- Plans: Pro 100, Agency 500 and trial 10 prospects a month; COMP has no limit; Starter has none included. `assertProspectQuota` takes `lockWorkspace` and the prospect gets `countedAt` in the same transaction. AI scoring is reserved before each call (`reserveScoring`), capped per site and at 150 a day per workspace.
+- Guardrails (`claimProspectSend`, all under `lockWorkspace`): the prospect must be NEW or FAILED, SMTP needs a verified connection, and the email, its domain and the email's domain (free providers excluded) must not be suppressed. A domain is not contacted again for 30 days, and the same body (normalized hash) is never sent twice to a domain. Each email carries an unsubscribe link and `List-Unsubscribe` one-click headers, which need an absolute `NEXT_PUBLIC_APP_URL`.
+- Suppression scope: an unsubscribe is global (`workspaceId` null) only when the email went out over SMTP. A manual (`mailto:`) send suppresses only inside its own workspace, so a token holder cannot poison the global list.
+- Public unsubscribe: `/u/[token]` (confirmation page) and `POST /api/public/unsubscribe/[token]` (RFC 8058). GET never unsubscribes, and every token gets the same 200. Both are public in middleware.
+- Accepted race: a send already SENDING completes even if an unsubscribe lands meanwhile. The finish step then marks it SUPPRESSED and, for SMTP, ensures the global rows.
+- SMTP outcome follows the phase the session reached (`runSmtpSession`): a failure before the body is `rejected`, EAUTH is `auth`, and a failure once the body started is `unknown`. An unknown outcome is never retried automatically: SENDING after 5 minutes shows as UNKNOWN and the user resolves it.
+- SSRF: `SiteMailConnection.host` is user-controlled, so `sendMail` checks `isVerifiableHost`, every resolved address must be public, and it connects to the vetted IP (TLS verifies the host name). Only ports 465 and 587; errors are fixed strings with no server reply. Visiting candidate sites uses the same public-address check, honours `robots.txt`, allows one same-host redirect and works under one deadline. Do not weaken either guard.
+- Deploy needs `SERPER_API_KEY`, `CRON_SECRET`, `SOCIAL_TOKEN_KEY` (without it connecting a mailbox fails closed) and an absolute `NEXT_PUBLIC_APP_URL`; `PROSPECTING_INTERVAL_MINUTES` is optional.
+
 ### Install methods (SEO attribution)
 
 The install card on the site dashboard offers the widget snippet plus two ways to serve the blog under the client domain.

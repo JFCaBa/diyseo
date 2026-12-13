@@ -1,8 +1,21 @@
 import assert from "node:assert/strict";
+import net from "node:net";
 import { test } from "node:test";
 
+import SMTPConnection from "nodemailer/lib/smtp-connection";
+
 import { en } from "@/lib/i18n/messages/en";
-import { SmtpSendError, sendMail, type SmtpErrorCode, type SmtpSettings } from "@/lib/prospects/smtp";
+import {
+  SmtpSendError,
+  SmtpTransportFailure,
+  runSmtpSession,
+  sendMail,
+  smtpConnectionOptions,
+  type SmtpConnectionLike,
+  type SmtpDeps,
+  type SmtpErrorCode,
+  type SmtpSettings
+} from "@/lib/prospects/smtp";
 
 const settings: SmtpSettings = {
   host: "smtp.ejemplo.es",
@@ -51,10 +64,6 @@ async function expectCode(promise: Promise<unknown>, code: SmtpErrorCode) {
   return err;
 }
 
-function smtpError(fields: Record<string, unknown>) {
-  return Object.assign(new Error(String(fields.response ?? "smtp failure for bob secret123")), fields);
-}
-
 test("port 25 is refused before resolving or connecting", async () => {
   const d = deps();
   await expectCode(sendMail({ ...settings, port: 25 as unknown as 587 }, mail, d.deps), "invalid_host");
@@ -100,55 +109,38 @@ test("a DNS failure is rejected without connecting", async () => {
 });
 
 test("EAUTH maps to auth and never echoes the server reply, username or password", async () => {
-  const d = deps({ transportError: smtpError({ code: "EAUTH", response: "535 bad password for user bob secret123", command: "AUTH PLAIN" }) });
+  const d = deps({ transportError: new SmtpTransportFailure("pre-body", "EAUTH", 535) });
   const err = await expectCode(sendMail(settings, mail, d.deps), "auth");
   assert.ok(!err.message.includes("535"));
   assert.equal(err.message, en.errors.smtpAuth);
 });
 
-test("a timeout during DATA is unknown", async () => {
-  const d = deps({ transportError: smtpError({ code: "ETIMEDOUT", command: "DATA" }) });
-  await expectCode(sendMail(settings, mail, d.deps), "unknown");
-});
-
-test("ECONNREFUSED on CONN is rejected", async () => {
-  const d = deps({ transportError: smtpError({ code: "ECONNREFUSED", command: "CONN" }) });
+test("a failure the transport tagged pre-body is rejected", async () => {
+  const d = deps({ transportError: new SmtpTransportFailure("pre-body", "ETIMEDOUT") });
   await expectCode(sendMail(settings, mail, d.deps), "rejected");
 });
 
-test("any failure on CONN is rejected", async () => {
-  const d = deps({ transportError: smtpError({ code: "ETIMEDOUT", command: "CONN" }) });
-  await expectCode(sendMail(settings, mail, d.deps), "rejected");
+test("a failure the transport tagged body is unknown, whatever the code", async () => {
+  for (const code of ["ETIMEDOUT", "ECONNECTION", "EMESSAGE", "EENVELOPE"]) {
+    const d = deps({ transportError: new SmtpTransportFailure("body", code, 554) });
+    await expectCode(sendMail(settings, mail, d.deps), "unknown");
+  }
 });
 
-test("EENVELOPE 550 on RCPT TO is rejected", async () => {
-  const d = deps({ transportError: smtpError({ code: "EENVELOPE", responseCode: 550, command: "RCPT TO" }) });
-  await expectCode(sendMail(settings, mail, d.deps), "rejected");
-});
-
-test("a 5xx reply to MAIL FROM is rejected", async () => {
-  const d = deps({ transportError: smtpError({ code: "EMESSAGE", responseCode: 553, command: "MAIL FROM" }) });
-  await expectCode(sendMail(settings, mail, d.deps), "rejected");
-});
-
-test("a 4xx reply to RCPT TO is unknown", async () => {
-  const d = deps({ transportError: smtpError({ code: "EMESSAGE", responseCode: 451, command: "RCPT TO" }) });
-  await expectCode(sendMail(settings, mail, d.deps), "unknown");
-});
-
-test("a 5xx reply to DATA is unknown", async () => {
-  const d = deps({ transportError: smtpError({ code: "EMESSAGE", responseCode: 554, command: "DATA" }) });
-  await expectCode(sendMail(settings, mail, d.deps), "unknown");
-});
-
-test("ESOCKET with no command after the greeting is unknown", async () => {
-  const d = deps({ transportError: smtpError({ code: "ESOCKET" }) });
+test("a raw nodemailer error without a phase is unknown, even when tagged CONN", async () => {
+  const d = deps({ transportError: Object.assign(new Error("Connection closed"), { code: "ECONNREFUSED", command: "CONN" }) });
   await expectCode(sendMail(settings, mail, d.deps), "unknown");
 });
 
 test("a non-object throw is unknown", async () => {
   const d = deps({ transportError: "boom" });
   await expectCode(sendMail(settings, mail, d.deps), "unknown");
+});
+
+test("an empty accepted list is rejected", async () => {
+  const d = deps();
+  d.deps.transport = async () => ({ accepted: [] });
+  await expectCode(sendMail(settings, mail, d.deps), "rejected");
 });
 
 test("fromName with quotes and angle brackets reaches the transport unchanged as from.name", async () => {
@@ -194,4 +186,220 @@ test("every SmtpSendError message is a static string in en.errors", () => {
   for (const code of codes) {
     assert.ok(catalog.has(new SmtpSendError(code).message), code);
   }
+});
+
+test("connection options: vetted IP, fixed EHLO name, TLS servername, STARTTLS required on 587", () => {
+  const auth = { user: "bob", pass: "secret123" };
+  const o587 = smtpConnectionOptions({ ip: "8.8.8.8", servername: "smtp.ejemplo.es", port: 587, secure: false, auth });
+  assert.equal(o587.host, "8.8.8.8");
+  assert.equal(o587.name, "diyseo.online");
+  assert.equal(o587.servername, "smtp.ejemplo.es");
+  assert.deepEqual(o587.tls, { servername: "smtp.ejemplo.es" });
+  assert.equal(o587.requireTLS, true);
+  assert.equal(o587.secure, false);
+  assert.equal("auth" in o587, false);
+  const o465 = smtpConnectionOptions({ ip: "8.8.8.8", servername: "smtp.ejemplo.es", port: 465, secure: true, auth });
+  assert.equal(o465.secure, true);
+  assert.equal(o465.requireTLS, false);
+});
+
+// ---- Real nodemailer SMTPConnection against a scripted local server ----
+
+type Script = {
+  greet?: boolean;
+  ehlo?: string;
+  auth?: string;
+  mail?: string;
+  rcpt?: string;
+  data?: string;
+  afterBody?: "reply" | "silent" | "close" | "reject";
+};
+
+async function fakeSmtp(script: Script = {}) {
+  const transcript: string[] = [];
+  const sockets = new Set<net.Socket>();
+  const server = net.createServer((socket) => {
+    sockets.add(socket);
+    socket.on("error", () => {});
+    let buffer = "";
+    let inBody = false;
+    const reply = (line: string) => socket.write(line + "\r\n");
+    if (script.greet !== false) reply("220 fake ESMTP");
+    socket.on("data", (chunk) => {
+      buffer += chunk.toString("utf8");
+      for (;;) {
+        if (inBody) {
+          const end = buffer.indexOf("\r\n.\r\n");
+          if (end === -1) return;
+          buffer = buffer.slice(end + 5);
+          inBody = false;
+          transcript.push("<body>");
+          const after = script.afterBody ?? "reply";
+          if (after === "reply") reply("250 queued");
+          else if (after === "reject") reply("554 spam");
+          else if (after === "close") socket.destroy();
+          continue;
+        }
+        const eol = buffer.indexOf("\r\n");
+        if (eol === -1) return;
+        const line = buffer.slice(0, eol);
+        buffer = buffer.slice(eol + 2);
+        transcript.push(line);
+        const verb = line.split(" ")[0].toUpperCase();
+        if (verb === "EHLO") reply(script.ehlo ?? "250-fake\r\n250 AUTH PLAIN");
+        else if (verb === "STARTTLS") reply("502 not supported");
+        else if (verb === "AUTH") reply(script.auth ?? "235 ok");
+        else if (verb === "MAIL") reply(script.mail ?? "250 ok");
+        else if (verb === "RCPT") reply(script.rcpt ?? "250 ok");
+        else if (verb === "DATA") {
+          const answer = script.data ?? "354 go";
+          reply(answer);
+          if (answer.startsWith("354")) inBody = true;
+        } else if (verb === "QUIT") {
+          reply("221 bye");
+          socket.end();
+        } else reply("250 ok");
+      }
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const port = (server.address() as net.AddressInfo).port;
+  return {
+    port,
+    transcript,
+    close: () => {
+      for (const socket of sockets) socket.destroy();
+      return new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  };
+}
+
+const sessionAuth = { user: "bob", pass: "secret123" };
+const sessionEnvelope = { from: "info@ejemplo.es", to: ["info@destino.es"] };
+const sessionRaw = Buffer.from("Subject: Hola\r\n\r\nHola\r\n");
+
+function connection(port: number, extra: Record<string, unknown> = {}): SmtpConnectionLike {
+  const options = {
+    ...smtpConnectionOptions({ ip: "127.0.0.1", servername: "smtp.ejemplo.es", port, secure: false, auth: sessionAuth }),
+    connectionTimeout: 1_000,
+    greetingTimeout: 300,
+    socketTimeout: 300,
+    ...extra
+  };
+  return new SMTPConnection(options) as unknown as SmtpConnectionLike;
+}
+
+async function sessionFailure(port: number, extra: Record<string, unknown> = {}) {
+  const err = await runSmtpSession(connection(port, extra), sessionAuth, sessionEnvelope, sessionRaw).then(
+    () => assert.fail("expected the session to fail"),
+    (e: unknown) => e
+  );
+  assert.ok(err instanceof SmtpTransportFailure, `expected SmtpTransportFailure, got ${String(err)}`);
+  assert.ok(!err.message.includes("secret123") && !err.message.includes("bob"));
+  return err;
+}
+
+/** A transport that runs a real session against the local server, ignoring the vetted IP. */
+function localTransport(port: number, extra: Record<string, unknown> = {}): SmtpDeps["transport"] {
+  return (opts) => runSmtpSession(connection(port, extra), opts.auth, sessionEnvelope, sessionRaw);
+}
+
+async function sendThroughLocal(script: Script, extra: Record<string, unknown> = {}) {
+  const server = await fakeSmtp(script);
+  try {
+    const d = deps();
+    d.deps.transport = localTransport(server.port, extra);
+    const outcome = await sendMail(settings, mail, d.deps).then(
+      () => "sent" as const,
+      (e: unknown) => {
+        assert.ok(e instanceof SmtpSendError, `expected SmtpSendError, got ${String(e)}`);
+        assert.ok(!e.message.includes("secret123") && !e.message.includes("bob"));
+        return e.code;
+      }
+    );
+    return { outcome, transcript: server.transcript };
+  } finally {
+    await server.close();
+  }
+}
+
+test("session: a full exchange succeeds and greets with the fixed EHLO name", async () => {
+  const { outcome, transcript } = await sendThroughLocal({});
+  assert.equal(outcome, "sent");
+  assert.equal(transcript[0], "EHLO diyseo.online");
+  assert.ok(transcript.includes("<body>"));
+});
+
+test("session: a timeout tagged CONN after the body started is unknown", async () => {
+  const server = await fakeSmtp({ afterBody: "silent" });
+  try {
+    const err = await sessionFailure(server.port);
+    assert.equal(err.phase, "body");
+    assert.equal(err.code, "ETIMEDOUT");
+  } finally {
+    await server.close();
+  }
+  assert.equal((await sendThroughLocal({ afterBody: "silent" })).outcome, "unknown");
+});
+
+test("session: the server closing after the body, before the final reply, is unknown", async () => {
+  assert.equal((await sendThroughLocal({ afterBody: "close" })).outcome, "unknown");
+});
+
+test("session: a 5xx final reply after the body is unknown", async () => {
+  assert.equal((await sendThroughLocal({ afterBody: "reject" })).outcome, "unknown");
+});
+
+test("session: the same timeout before the greeting is rejected", async () => {
+  const server = await fakeSmtp({ greet: false });
+  try {
+    const err = await sessionFailure(server.port);
+    assert.equal(err.phase, "pre-body");
+    assert.equal(err.code, "ETIMEDOUT");
+  } finally {
+    await server.close();
+  }
+  assert.equal((await sendThroughLocal({ greet: false })).outcome, "rejected");
+});
+
+test("session: a refused connection is rejected", async () => {
+  const server = await fakeSmtp();
+  const port = server.port;
+  await server.close();
+  // nodemailer reports the refusal as ESOCKET (tagged CONN, like a post-DATA reset): only the phase tells them apart.
+  const err = await sessionFailure(port);
+  assert.equal(err.phase, "pre-body");
+  assert.equal(err.code, "ESOCKET");
+  const d = deps();
+  d.deps.transport = localTransport(port);
+  await expectCode(sendMail(settings, mail, d.deps), "rejected");
+});
+
+test("session: STARTTLS missing when required (port 587) is rejected", async () => {
+  const { outcome, transcript } = await sendThroughLocal({}, { requireTLS: true });
+  assert.equal(outcome, "rejected");
+  assert.ok(transcript.includes("STARTTLS"));
+  assert.ok(!transcript.some((line) => line.startsWith("AUTH")));
+});
+
+test("session: a 535 to AUTH is auth", async () => {
+  const { outcome, transcript } = await sendThroughLocal({ auth: "535 bad password for user bob secret123" });
+  assert.equal(outcome, "auth");
+  assert.ok(!transcript.some((line) => line.startsWith("MAIL")));
+});
+
+test("session: a 550 to RCPT TO is rejected and no body is sent", async () => {
+  const { outcome, transcript } = await sendThroughLocal({ rcpt: "550 no such user" });
+  assert.equal(outcome, "rejected");
+  assert.ok(!transcript.includes("<body>"));
+});
+
+test("session: a 5xx to MAIL FROM is rejected", async () => {
+  assert.equal((await sendThroughLocal({ mail: "553 sender not allowed" })).outcome, "rejected");
+});
+
+test("session: a refused DATA command is rejected and no body is sent", async () => {
+  const { outcome, transcript } = await sendThroughLocal({ data: "554 no thanks" });
+  assert.equal(outcome, "rejected");
+  assert.ok(!transcript.includes("<body>"));
 });

@@ -2,9 +2,11 @@ import "server-only";
 
 import dns from "node:dns";
 
-import nodemailer from "nodemailer";
+import type Mail from "nodemailer/lib/mailer";
+import MailComposer from "nodemailer/lib/mail-composer";
+import SMTPConnection from "nodemailer/lib/smtp-connection";
 
-import type { SmtpDeps } from "@/lib/prospects/smtp";
+import { SmtpTransportFailure, runSmtpSession, smtpConnectionOptions, type SmtpConnectionLike, type SmtpDeps } from "@/lib/prospects/smtp";
 
 /** Every address the SMTP host resolves to (sendMail requires all of them to be public). */
 export const resolveSmtpHost: SmtpDeps["resolve"] = async (host) => {
@@ -13,27 +15,26 @@ export const resolveSmtpHost: SmtpDeps["resolve"] = async (host) => {
 };
 
 /**
- * Connects to the already vetted IP; TLS still verifies the certificate against
- * the host name (`servername`). Port 587 must upgrade with STARTTLS.
+ * Builds the raw message, then drives one SMTP session on the already vetted
+ * IP (TLS still verifies the certificate against the host name; port 587 must
+ * upgrade with STARTTLS). Rejects with an SmtpTransportFailure carrying the
+ * phase the session reached.
  */
-export const smtpTransport: SmtpDeps["transport"] = async ({ ip, servername, port, secure, auth }, message) => {
-  const transport = nodemailer.createTransport({
-    host: ip,
-    port,
-    secure,
-    auth,
-    tls: { servername },
-    requireTLS: port === 587,
-    connectionTimeout: 10_000,
-    greetingTimeout: 10_000,
-    socketTimeout: 15_000
-  });
+export const smtpTransport: SmtpDeps["transport"] = async (opts, message) => {
+  let raw: Buffer;
+  let envelope: { from: string; to: string[] };
   try {
-    const info = await transport.sendMail(message);
-    return { accepted: info.accepted.map((entry) => (typeof entry === "string" ? entry : entry.address)) };
-  } finally {
-    transport.close();
+    const node = new MailComposer(message as Mail.Options).compile();
+    const built = node.getEnvelope();
+    envelope = { from: built.from || "", to: built.to };
+    raw = await node.build();
+  } catch (err) {
+    // Composing happens before any connection: nothing was sent.
+    throw new SmtpTransportFailure("pre-body", (err as { code?: string } | null)?.code);
   }
+
+  const conn = new SMTPConnection(smtpConnectionOptions(opts)) as unknown as SmtpConnectionLike;
+  return runSmtpSession(conn, opts.auth, envelope, raw);
 };
 
 export const smtpDeps: SmtpDeps = { resolve: resolveSmtpHost, transport: smtpTransport };

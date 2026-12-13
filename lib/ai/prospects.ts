@@ -1,0 +1,36 @@
+import { ZodError, type ZodType } from "zod";
+
+import {
+  buildProspectAssessmentSystemPrompt,
+  buildProspectAssessmentUserPrompt,
+  buildProspectQueriesSystemPrompt,
+  buildProspectQueriesUserPrompt
+} from "@/lib/ai/prompts";
+import type { ProspectAssessmentContext, ProspectQueriesContext } from "@/lib/ai/types";
+import { ProspectAssessmentSchema, ProspectQueriesSchema, type ProspectAssessment } from "@/lib/validations";
+
+type RequestJson = (systemText: string, userText: string) => Promise<unknown>;
+
+/** One request; an answer that breaks the schema is retried once with what was wrong. */
+async function requestValidated<T>(requestJson: RequestJson, schema: ZodType<T>, system: string, user: string): Promise<T> {
+  const first = schema.safeParse(await requestJson(system, user));
+  if (first.success) return first.data;
+  const issues = first.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
+  const second = await requestJson(system, `${user}\n\nYour JSON was invalid: ${issues}. Return the corrected JSON only.`);
+  const parsed = schema.safeParse(second);
+  if (!parsed.success) throw new ZodError(parsed.error.issues);
+  return parsed.data;
+}
+
+export function requestProspectAssessment(requestJson: RequestJson, context: ProspectAssessmentContext): Promise<ProspectAssessment> {
+  return requestValidated(
+    requestJson,
+    ProspectAssessmentSchema,
+    buildProspectAssessmentSystemPrompt(context),
+    buildProspectAssessmentUserPrompt(context)
+  );
+}
+
+export function requestProspectQueries(requestJson: RequestJson, context: ProspectQueriesContext): Promise<{ queries: string[] }> {
+  return requestValidated(requestJson, ProspectQueriesSchema, buildProspectQueriesSystemPrompt(context), buildProspectQueriesUserPrompt());
+}

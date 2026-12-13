@@ -458,3 +458,33 @@ export const ResolveUnknownSchema = z.object({
   postId: z.string().min(1),
   outcome: z.enum(["published", "retry"])
 });
+
+const DECEPTIVE_SUBJECT = /^(re|fwd?)\s*:/i;
+
+/** A subject that fakes a reply or a forward ("Re:", "Fwd:", "Fw:"). */
+export function isDeceptiveSubject(subject: string): boolean {
+  return DECEPTIVE_SUBJECT.test(subject.trim());
+}
+
+export const ProspectAssessmentSchema = z.object({
+  fit: z.number().int().min(0).max(100),
+  reason: z.string().min(1).max(300),
+  matched: z.array(z.string()).max(10),
+  excluded: z.array(z.string()).max(10),
+  size: z.enum(["small", "mid", "large", "unknown"]),
+  sizeEvidence: z.string().max(300),
+  businessName: z.string().max(120),
+  freeEmailIsBusiness: z.boolean(),
+  freeEmailEvidence: z.string().max(300),
+  subject: z.string().min(3).max(120).refine((s) => !isDeceptiveSubject(s), "subject must not start with Re:, Fwd: or Fw:"),
+  body: z
+    .string()
+    .min(20)
+    .max(1200)
+    .refine((b) => b.trim().split(/\s+/).filter(Boolean).length <= 120, "body must be at most 120 words")
+});
+export type ProspectAssessment = z.infer<typeof ProspectAssessmentSchema>;
+
+export const ProspectQueriesSchema = z.object({
+  queries: z.array(z.string().min(3).max(120)).min(1).max(20)
+});

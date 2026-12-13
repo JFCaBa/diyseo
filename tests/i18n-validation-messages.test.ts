@@ -31,7 +31,11 @@ function emittedMessages() {
   );
   assert.ok(schemas.length > 30, "expected the exported schemas of lib/validations.ts");
 
-  for (const [, schema] of schemas) {
+  // AI answer schemas: validated against model output and fed back to the model on retry, never shown to users.
+  const AI_ONLY = new Set(["ProspectAssessmentSchema", "ProspectQueriesSchema"]);
+
+  for (const [name, schema] of schemas) {
+    if (AI_ONLY.has(name)) continue;
     const shape = objectShape(schema);
     // Every Zod export of lib/validations.ts today is an object schema (or a refined one);
     // a non-object schema would only get the {} / null inputs. parseWaitlistForm (a function)

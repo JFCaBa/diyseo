@@ -1,4 +1,4 @@
-import type { GeneratedArticleInput, GeneratedBrandDNAInput, GeneratedSocialPosts } from "@/lib/validations";
+import type { GeneratedArticleInput, GeneratedBrandDNAInput, GeneratedSocialPosts, ProspectAssessment } from "@/lib/validations";
 
 export type ArticleGenerationContext = {
   keyword?: string;
@@ -64,6 +64,8 @@ export interface AIGenerationService {
   generateArticle(context: ArticleGenerationContext): Promise<GeneratedArticleInput>;
   generateBrandDNA(context: BrandDNAGenerationContext): Promise<GeneratedBrandDNAInput>;
   generateSocialPosts(context: SocialPostsGenerationContext): Promise<GeneratedSocialPosts>;
+  assessProspect(context: ProspectAssessmentContext): Promise<ProspectAssessment>;
+  suggestProspectQueries(context: ProspectQueriesContext): Promise<{ queries: string[] }>;
 }
 
 export interface AIImageGenerationService {
@@ -75,4 +77,22 @@ export type SocialPostsGenerationContext = {
   articleUrl: string;
   site: { name: string; domain: string };
   brandProfile: ArticleGenerationContext["brandProfile"];
+};
+
+export type ProspectAssessmentContext = {
+  profile: {
+    offer: string;
+    target: string;
+    fitSignals: string;
+    exclusionSignals: string;
+    messageGuidance: string;
+    links: string[];
+    language: string;
+  };
+  brand: ArticleGenerationContext["brandProfile"] & { siteName: string; siteDomain: string };
+  candidate: { url: string; pagesText: string; email: string; emailKind: string };
+};
+
+export type ProspectQueriesContext = {
+  profile: { offer: string; target: string; locations: string[]; language: string };
 };

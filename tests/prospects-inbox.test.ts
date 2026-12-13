@@ -111,3 +111,14 @@ test("the sidebar lists Prospects after Keywords, active on its sub-pages", asyn
   assert.match(nav, /\{ labelKey: "nav\.keywords", href: "\/keywords" \},\s*\{ labelKey: "nav\.prospects", href: "\/prospects" \}/);
   assert.match(nav, /NESTED = new Set\(\[[^\]]*"\/prospects"/);
 });
+
+test("the inbox UI: SMTP sending needs an absolute app URL, copying reports failures, CSV import is owner-only", async () => {
+  const { readFileSync } = await import("node:fs");
+  const page = readFileSync("app/[siteId]/prospects/page.tsx", "utf8");
+  assert.match(page, /const sender =\s+ready && connection\?\.verifiedAt && isAbsoluteAppOrigin\(appOrigin\)/);
+  assert.match(page, /canImport=\{isOwner\}/);
+  const card = readFileSync("components/prospect-card.tsx", "utf8");
+  assert.match(card, /\(\) => setMessage\(\{ ok: false, text: t\("prospects\.card\.copyFailed"\) \}\)/);
+  const mail = readFileSync("components/site-mail-connection-form.tsx", "utf8");
+  assert.match(mail, /onClick=\{\(\) => setConfirmDisconnect\(false\)\}/);
+});

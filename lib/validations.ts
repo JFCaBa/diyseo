@@ -607,7 +607,9 @@ export const ProspectDraftSchema = z.object({
     .trim()
     .min(1, "Write a subject of up to 120 characters.")
     .max(120, "Write a subject of up to 120 characters.")
-    .refine((subject) => !isDeceptiveSubject(subject), "The subject cannot start with Re:, Fwd: or Fw:."),
+    .refine((subject) => !isDeceptiveSubject(subject), "The subject cannot start with Re:, Fwd: or Fw:.")
+    // A line break in a subject would let the text add mail headers.
+    .refine((subject) => !/[\r\n]/.test(subject), "The subject must fit on one line."),
   body: z
     .string()
     .trim()

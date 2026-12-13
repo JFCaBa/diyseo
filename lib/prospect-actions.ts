@@ -10,13 +10,13 @@ import { getLocalizeMessage, getT } from "@/lib/i18n/server";
 import { prisma } from "@/lib/prisma";
 import { claimProspectSend, finishProspectSend, reopenProspect, resolveUnknownProspect, type ClaimRefusal } from "@/lib/prospects/claim";
 import { parseProspectCsv, queueCsvRows } from "@/lib/prospects/csv";
-import { loadCandidateContext } from "@/lib/prospects/discover";
+import { loadCandidateContext, siteScoringCeiling } from "@/lib/prospects/discover";
 import { pageText } from "@/lib/prospects/extract";
 import { footerLang } from "@/lib/prospects/footer";
 import { buildOutgoingMail, isAbsoluteAppOrigin } from "@/lib/prospects/outgoing";
-import { prospectingIncluded } from "@/lib/prospects/quota";
+import { prospectingIncluded, reserveScoring } from "@/lib/prospects/quota";
 import { bodyHash, CSV_MAX_ROWS, effectiveProspectStatus } from "@/lib/prospects/rules";
-import { SmtpSendError, sendMail, type SmtpSettings } from "@/lib/prospects/smtp";
+import { SmtpSendError, sendMail, type OutgoingMail, type SmtpSettings } from "@/lib/prospects/smtp";
 import { smtpDeps } from "@/lib/prospects/smtp-transport";
 import { visitCandidate } from "@/lib/prospects/visit";
 import { createFixedWindowLimiter } from "@/lib/rate-limit";
@@ -71,6 +71,8 @@ const APP_URL_MISSING = "The app URL is not configured (NEXT_PUBLIC_APP_URL must
 const CSV_TOO_LARGE = "The CSV file is too large.";
 const SUPPRESSION_INVALID = "Enter an email address or a domain.";
 const RECENTLY_CONTACTED = "This business was emailed in the last 30 days.";
+const MAIL_SETTINGS_CHANGED = "The mail settings changed during the test. Send a new test email.";
+const SCORING_LIMIT = "Today's AI limit for prospects is reached, try again tomorrow.";
 
 const CLAIM_REFUSALS: Record<ClaimRefusal, string> = {
   not_claimable: "This prospect can no longer be sent.",
@@ -266,11 +268,12 @@ export async function testMailConnectionAction(formData: FormData): Promise<Pros
   }
 
   // Verified only if the settings tested are still the saved ones.
-  await prisma.siteMailConnection.updateMany({
+  const { count } = await prisma.siteMailConnection.updateMany({
     where: { siteProjectId: siteId, updatedAt: connection.updatedAt },
     data: { verifiedAt: new Date() }
   });
   revalidateProspects(siteId);
+  if (count === 0) return fail(MAIL_SETTINGS_CHANGED);
   return { ok: true };
 }
 
@@ -421,6 +424,12 @@ export async function regenerateProspectDraftAction(formData: FormData): Promise
   if (!visit.ok) return fail(SITE_UNREACHABLE);
 
   const { profile } = ctx;
+  // A rewrite is an AI scoring like discovery's, under the same daily ceilings.
+  const reserved = await reserveScoring(
+    { workspaceId: member.workspaceId, siteProjectId: siteId, prospectId, siteDailyCeiling: siteScoringCeiling(profile.dailyLimit) },
+    new Date()
+  );
+  if (!reserved) return fail(SCORING_LIMIT);
   let assessment;
   try {
     assessment = await getAIGenerationService().assessProspect({
@@ -499,12 +508,20 @@ export async function sendProspectAction(formData: FormData): Promise<ProspectAc
     return fail(RETRY);
   }
 
-  const mail = buildOutgoingMail(
-    { email: prospect.email, subject: prospect.subject, body: prospect.body, unsubscribeToken: prospect.unsubscribeToken },
-    profile,
-    appOrigin,
-    footerLang(profile.language)
-  );
+  let mail: OutgoingMail;
+  try {
+    mail = buildOutgoingMail(
+      { email: prospect.email, subject: prospect.subject, body: prospect.body, unsubscribeToken: prospect.unsubscribeToken },
+      profile,
+      appOrigin,
+      footerLang(profile.language)
+    );
+  } catch {
+    // Nothing reached the mail server: the draft becomes sendable again rather than staying SENDING.
+    await finishProspectSend(mine, { sent: false, error: RETRY });
+    revalidateProspects(siteId);
+    return fail(RETRY);
+  }
 
   try {
     await sendMail(settingsFrom(connection, password), mail, smtpDeps);
@@ -597,13 +614,14 @@ async function csvText(formData: FormData): Promise<string | null> {
 
 /** Queues the customer's own list for the worker; returns counts at once (no fetching or AI in the request). */
 export async function importProspectsCsvAction(formData: FormData): Promise<ProspectCsvImportResult> {
-  const member = await memberOrNull();
-  if (!member) return fail(NOT_FOUND);
+  // Importing a list decides whom the workspace prospects, like the profile: owner-only.
+  const owner = await ownerOrNull();
+  if (!owner) return fail(OWNER_ONLY);
   const parsed = SiteIdSchema.safeParse(fields(formData));
   if (!parsed.success) return fail(NOT_FOUND);
   const { siteId } = parsed.data;
-  if (!(await findSiteInWorkspace(siteId, member.workspaceId))) return fail(NOT_FOUND);
-  if (!(await prospectingIncluded(member.workspaceId))) return fail(PLAN_REQUIRED);
+  if (!(await findSiteInWorkspace(siteId, owner.workspaceId))) return fail(NOT_FOUND);
+  if (!(await prospectingIncluded(owner.workspaceId))) return fail(PLAN_REQUIRED);
   const profile = await prisma.prospectProfile.findUnique({ where: { siteProjectId: siteId }, select: { acknowledgedAt: true } });
   if (!profile?.acknowledgedAt) return fail(PROFILE_REQUIRED);
 
@@ -615,7 +633,7 @@ export async function importProspectsCsvAction(formData: FormData): Promise<Pros
     return fail(t("prospectActions.csvTooManyRows", { max: CSV_MAX_ROWS }));
   }
 
-  const { queued, skipped } = await queueCsvRows(siteId, member.workspaceId, rows, prisma);
+  const { queued, skipped } = await queueCsvRows(siteId, owner.workspaceId, rows, prisma);
   revalidateProspects(siteId);
   return { ok: true, queued, skipped, invalid: errors };
 }

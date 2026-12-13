@@ -1097,6 +1097,8 @@ export const es: Messages = {
       message: "Mensaje",
       words: "Palabras: {count} / 120",
       appendedNote: "Al final se añaden tu firma y un enlace para darse de baja.",
+      assessmentFailed: "La IA no pudo evaluar este sitio, así que se ha apartado.",
+      copyFailed: "No se ha podido copiar. Selecciona el texto y cópialo a mano.",
       save: "Guardar",
       saved: "Guardado.",
       send: "Enviar",
@@ -1214,6 +1216,7 @@ export const es: Messages = {
       disconnect: "Desconectar",
       confirmDisconnect: "¿Desconectar este servidor de correo?",
       yesDisconnect: "Sí, desconectar",
+      cancel: "Cancelar",
       disconnected: "Servidor de correo desconectado.",
       host: "Servidor SMTP",
       hostPlaceholder: "smtp.example.com",
@@ -1430,6 +1433,7 @@ export const es: Messages = {
     mailReplyToInvalid: "Escribe un email de respuesta válido o déjalo vacío.",
     draftSubjectLength: "Escribe un asunto de hasta 120 caracteres.",
     draftSubjectDeceptive: "El asunto no puede empezar por Re:, Fwd: o Fw:.",
+    draftSubjectOneLine: "El asunto debe caber en una sola línea.",
     draftBodyLength: "Escribe un mensaje de hasta 1200 caracteres.",
     draftBodyWords: "El mensaje puede tener como máximo 120 palabras.",
     prospectOfferRequired: "Describe lo que ofreces.",
@@ -1473,6 +1477,8 @@ export const es: Messages = {
     prospectNotClaimable: "Este cliente potencial ya no se puede enviar.",
     prospectSuppressed: "Esta dirección está en la lista de exclusión.",
     prospectSameText: "Este mismo texto ya se envió a este negocio. Cambia el mensaje.",
-    prospectNoVerifiedMail: "Conecta y verifica tu servidor de correo antes de enviar."
+    prospectNoVerifiedMail: "Conecta y verifica tu servidor de correo antes de enviar.",
+    mailSettingsChanged: "La configuración del correo cambió durante la prueba. Envía un nuevo correo de prueba.",
+    prospectScoringLimit: "Se ha alcanzado el límite diario de IA para clientes potenciales, inténtalo de nuevo mañana."
   }
 };

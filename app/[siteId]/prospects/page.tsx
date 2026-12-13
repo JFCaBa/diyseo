@@ -12,7 +12,7 @@ import { footerLang } from "@/lib/prospects/footer";
 import { canWriteAgain, INBOX_TABS, sortForReview, TAB_STATUSES, type InboxTab } from "@/lib/prospects/inbox";
 import { isAbsoluteAppOrigin, unsubscribePageUrl } from "@/lib/prospects/outgoing";
 import { prospectAllowance } from "@/lib/prospects/quota";
-import { effectiveProspectStatus, UNKNOWN_AFTER_MS } from "@/lib/prospects/rules";
+import { ASSESSMENT_FAILED_REASON, effectiveProspectStatus, UNKNOWN_AFTER_MS } from "@/lib/prospects/rules";
 import { requireSitePage } from "@/lib/workspace-context";
 
 export const dynamic = "force-dynamic";
@@ -90,8 +90,10 @@ export default async function ProspectsPage({ params }: ProspectsPageProps) {
 
   // Nothing can be sent until the owner set up prospecting and accepted the acknowledgement.
   const ready = Boolean(profile?.acknowledgedAt);
-  const sender = ready && connection?.verifiedAt ? { fromName: connection.fromName, fromAddress: connection.fromAddress } : null;
   const appOrigin = getAppOrigin();
+  // Every email carries an unsubscribe link, which needs an absolute app URL, whichever way it is sent.
+  const sender =
+    ready && connection?.verifiedAt && isAbsoluteAppOrigin(appOrigin) ? { fromName: connection.fromName, fromAddress: connection.fromAddress } : null;
   // Without a verified mailbox the member sends from their own mail app; the footer link still needs the app URL.
   const manual = ready && profile && !sender && isAbsoluteAppOrigin(appOrigin) ? { signature: profile.signature, lang: footerLang(profile.language) } : null;
 
@@ -104,7 +106,7 @@ export default async function ProspectsPage({ params }: ProspectsPageProps) {
       websiteUrl: p.websiteUrl,
       email: p.email,
       fit: p.fit,
-      reason: p.reason,
+      reason: p.reason === ASSESSMENT_FAILED_REASON ? t("prospects.card.assessmentFailed") : p.reason,
       size: p.size,
       status,
       subject: p.subject ?? "",
@@ -157,7 +159,7 @@ export default async function ProspectsPage({ params }: ProspectsPageProps) {
         </div>
       ) : null}
 
-      <ProspectsInbox siteId={siteId} lists={byTab} counts={counts} queued={queued} unknown={unknown} sender={sender} manual={manual} ready={ready} />
+      <ProspectsInbox siteId={siteId} lists={byTab} counts={counts} queued={queued} unknown={unknown} sender={sender} manual={manual} ready={ready} canImport={isOwner} />
     </section>
   );
 }

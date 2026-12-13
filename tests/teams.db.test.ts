@@ -507,6 +507,57 @@ test("moving a workspace brings its sites, articles and usage and makes the owne
   assert.equal(await prisma.workspace.findUnique({ where: { id: "w_t41" } }), null);
 });
 
+test("moving a workspace keeps its prospect history; global suppressions are untouched", { skip }, async () => {
+  await soloWorkspace("t60", "PRO");
+  await soloWorkspace("t61", "STARTER");
+  const at = new Date("2026-12-01T10:00:00Z");
+  await prisma.prospect.create({
+    data: {
+      id: "p_t61", workspaceId: "w_t61", siteProjectId: "s_t61", domain: "bakery.test", websiteUrl: "https://bakery.test",
+      name: "Bakery", source: "SEARCH", status: "SENT", sentAt: at, unsubscribeToken: "tok_t61"
+    }
+  });
+  await prisma.prospectSentHash.createMany({
+    data: [
+      { workspaceId: "w_t61", domain: "bakery.test", bodyHash: "h1", sentAt: at },
+      { workspaceId: "w_t61", domain: "bakery.test", bodyHash: "dup", sentAt: at },
+      // Already in the destination: the copy is skipped, the destination row stays.
+      { workspaceId: "w_t60", domain: "bakery.test", bodyHash: "dup", sentAt: T0 }
+    ]
+  });
+  await prisma.prospectSuppression.deleteMany({ where: { value: "global-t61@bakery.test" } });
+  await prisma.prospectSuppression.createMany({
+    data: [
+      { workspaceId: "w_t61", value: "own-t61@bakery.test", kind: "EMAIL", reason: "MANUAL" },
+      { workspaceId: "w_t61", value: "shared-t61.test", kind: "DOMAIN", reason: "IMPORT" },
+      { workspaceId: "w_t60", value: "shared-t61.test", kind: "DOMAIN", reason: "MANUAL" },
+      { workspaceId: null, value: "global-t61@bakery.test", kind: "EMAIL", reason: "UNSUBSCRIBE" }
+    ]
+  });
+
+  assert.deepEqual(await teams.moveWorkspaceInto("w_t61", "w_t60", T0), { sites: 1 });
+
+  const prospect = await prisma.prospect.findUniqueOrThrow({ where: { id: "p_t61" } });
+  assert.deepEqual([prospect.workspaceId, prospect.siteProjectId], ["w_t60", "s_t61"]);
+
+  const hashes = await prisma.prospectSentHash.findMany({ where: { workspaceId: "w_t60" }, orderBy: { bodyHash: "asc" } });
+  assert.deepEqual(hashes.map((h) => [h.bodyHash, h.sentAt.toISOString()]), [
+    ["dup", T0.toISOString()],
+    ["h1", at.toISOString()]
+  ]);
+
+  const own = await prisma.prospectSuppression.findMany({ where: { workspaceId: "w_t60" }, orderBy: { value: "asc" } });
+  assert.deepEqual(own.map((r) => [r.value, r.reason]), [
+    ["own-t61@bakery.test", "MANUAL"],
+    ["shared-t61.test", "MANUAL"]
+  ]);
+  const global = await prisma.prospectSuppression.findMany({ where: { value: "global-t61@bakery.test" } });
+  assert.deepEqual(global.map((r) => r.workspaceId), [null]);
+
+  assert.equal(await prisma.workspace.findUnique({ where: { id: "w_t61" } }), null);
+  await prisma.prospectSuppression.deleteMany({ where: { value: "global-t61@bakery.test" } });
+});
+
 test("moving a workspace with a live subscription is refused and changes nothing", { skip }, async () => {
   await soloWorkspace("t42");
   await soloWorkspace("t43");

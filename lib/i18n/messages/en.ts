@@ -1097,6 +1097,8 @@ export const en = {
       message: "Message",
       words: "Words: {count} / 120",
       appendedNote: "Your signature and an unsubscribe link are added at the end.",
+      assessmentFailed: "The AI could not assess this site, so it was set aside.",
+      copyFailed: "Could not copy. Select the text and copy it by hand.",
       save: "Save",
       saved: "Saved.",
       send: "Send",
@@ -1214,6 +1216,7 @@ export const en = {
       disconnect: "Disconnect",
       confirmDisconnect: "Disconnect this mail server?",
       yesDisconnect: "Yes, disconnect",
+      cancel: "Cancel",
       disconnected: "Mail server disconnected.",
       host: "SMTP server",
       hostPlaceholder: "smtp.example.com",
@@ -1433,6 +1436,7 @@ export const en = {
     mailReplyToInvalid: "Enter a valid reply-to email address, or leave it empty.",
     draftSubjectLength: "Write a subject of up to 120 characters.",
     draftSubjectDeceptive: "The subject cannot start with Re:, Fwd: or Fw:.",
+    draftSubjectOneLine: "The subject must fit on one line.",
     draftBodyLength: "Write a message of up to 1200 characters.",
     draftBodyWords: "The message can have at most 120 words.",
     prospectOfferRequired: "Describe what you offer.",
@@ -1476,7 +1480,9 @@ export const en = {
     prospectNotClaimable: "This prospect can no longer be sent.",
     prospectSuppressed: "This address is on the suppression list.",
     prospectSameText: "This exact text was already sent to this business. Change the message.",
-    prospectNoVerifiedMail: "Connect and verify your mail server before sending."
+    prospectNoVerifiedMail: "Connect and verify your mail server before sending.",
+    mailSettingsChanged: "The mail settings changed during the test. Send a new test email.",
+    prospectScoringLimit: "Today's AI limit for prospects is reached, try again tomorrow."
   }
 } as const;
 

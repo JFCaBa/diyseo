@@ -246,7 +246,13 @@ export function ProspectCard({ siteId, prospect, sender, manual }: Props) {
             <button
               type="button"
               className={secondary}
-              onClick={() => navigator.clipboard?.writeText(manualEmailClipboard(manualMail)).then(() => setMessage({ ok: true, text: t("prospects.card.copied") }))}
+              onClick={() => {
+                const copied = navigator.clipboard ? navigator.clipboard.writeText(manualEmailClipboard(manualMail)) : Promise.reject(new Error("no clipboard"));
+                copied.then(
+                  () => setMessage({ ok: true, text: t("prospects.card.copied") }),
+                  () => setMessage({ ok: false, text: t("prospects.card.copyFailed") })
+                );
+              }}
             >
               {t("prospects.card.copy")}
             </button>

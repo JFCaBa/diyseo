@@ -375,6 +375,11 @@ test("unsubscribe during an SMTP send: the send is recorded, the prospect ends S
   const during = await prisma.prospect.findUniqueOrThrow({ where: { id: p.id } });
   assert.equal(during.status, "SENDING");
   assert.ok(during.unsubscribedAt);
+  // While the send is in flight the email may never go out: workspace rows only, nothing global yet.
+  const inflightValues = ["info@inflight.pc-test.io", "inflight.pc-test.io"];
+  const early = await prisma.prospectSuppression.findMany({ where: { value: { in: inflightValues } } });
+  assert.equal(early.length, 2);
+  assert.ok(early.every((r) => r.workspaceId === "pc_wa"));
 
   const at = new Date();
   assert.equal(await claim.finishProspectSend({ prospectId: p.id, siteProjectId: p.siteProjectId, attemptId: "if1" }, { sent: true, via: "SMTP", at }), true);
@@ -383,9 +388,18 @@ test("unsubscribe during an SMTP send: the send is recorded, the prospect ends S
   assert.equal(row.sentAt?.getTime(), at.getTime());
   assert.equal(row.unsubscribedAt?.getTime(), during.unsubscribedAt?.getTime());
   assert.equal(await prisma.prospectSentHash.count({ where: { workspaceId: "pc_wa", domain: "inflight.pc-test.io" } }), 1);
-  const rows = await prisma.prospectSuppression.findMany({ where: { value: { in: ["info@inflight.pc-test.io", "inflight.pc-test.io"] } } });
+  const rows = await prisma.prospectSuppression.findMany({ where: { value: { in: inflightValues }, workspaceId: null } });
   assert.equal(rows.length, 2);
-  assert.ok(rows.every((r) => r.workspaceId === null));
+});
+
+test("unsubscribe during an SMTP send that is then rejected leaves no global rows", { skip }, async () => {
+  const p = await prospect("pc_sa1", "pc_wa", "rejected-inflight.pc-test.io");
+  assert.deepEqual(await claim.claimProspectSend(claimInput(p, "Rejected inflight body", "ri1")), { ok: true });
+  assert.equal(await suppression.addUnsubscribe(p.unsubscribeToken), "done");
+  await claim.finishProspectSend({ prospectId: p.id, siteProjectId: p.siteProjectId, attemptId: "ri1" }, { sent: false, error: "x" });
+  const values = ["info@rejected-inflight.pc-test.io", "rejected-inflight.pc-test.io"];
+  assert.equal(await prisma.prospectSuppression.count({ where: { value: { in: values }, workspaceId: null } }), 0);
+  assert.equal(await prisma.prospectSuppression.count({ where: { value: { in: values }, workspaceId: "pc_wa" } }), 2);
 });
 
 test("a manual claim resolved as sent stays MANUAL, so its token only suppresses inside the workspace", { skip }, async () => {

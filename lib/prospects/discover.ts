@@ -7,6 +7,7 @@ import { registrableDomain } from "@/lib/prospects/domain";
 import { extractEmails, pageText, selectBestEmail } from "@/lib/prospects/extract";
 import { assertProspectQuota, prospectAllowance, reserveScoring } from "@/lib/prospects/quota";
 import {
+  ASSESSMENT_FAILED_REASON,
   MAX_DAILY_LIMIT,
   RESEND_AFTER_DAYS,
   RUN_DEADLINE_MS,
@@ -40,7 +41,8 @@ export type CandidateContext = {
 export type CandidateInput = SearchHit | { name?: string; url: string; source: "csv" };
 
 /** "scoring": today's scoring ceiling was reached before the AI call, so the run must stop. */
-export type CandidateOutcome = "drafted" | "no_email" | "auto_discarded" | "skipped" | "quota" | "scoring";
+/** "failed": the AI assessment threw; the candidate is set aside and the run goes on. */
+export type CandidateOutcome = "drafted" | "no_email" | "auto_discarded" | "failed" | "skipped" | "quota" | "scoring";
 
 export type RunResult = {
   found: number;
@@ -74,9 +76,21 @@ function clampDailyLimit(value: number): number {
   return Math.min(Math.max(Math.trunc(value) || 1, 1), MAX_DAILY_LIMIT);
 }
 
+/** A site's daily AI scoring ceiling: SCORING_FACTOR times its (clamped) daily limit. */
+export function siteScoringCeiling(dailyLimit: number): number {
+  return clampDailyLimit(dailyLimit) * SCORING_FACTOR;
+}
+
 async function hasProspectQuota(workspaceId: string, now: Date): Promise<boolean> {
   const { limit, used } = await prospectAllowance(workspaceId, now);
   return limit === null || used < limit;
+}
+
+/** A provider error's code (e.g. an HTTP status or Zod issue code), never its message, which can quote page text. */
+function errorCode(error: unknown): string | undefined {
+  if (!error || typeof error !== "object") return undefined;
+  const code = (error as { code?: unknown; status?: unknown }).code ?? (error as { status?: unknown }).status;
+  return typeof code === "string" || typeof code === "number" ? String(code) : undefined;
 }
 
 function isExcludedDomain(domain: string, excluded: string[]): boolean {
@@ -205,7 +219,7 @@ export async function processCandidate(hit: CandidateInput, ctx: CandidateContex
       workspaceId: ctx.workspaceId,
       siteProjectId: ctx.siteId,
       prospectId: rowId,
-      siteDailyCeiling: clampDailyLimit(ctx.profile.dailyLimit) * SCORING_FACTOR
+      siteDailyCeiling: siteScoringCeiling(ctx.profile.dailyLimit)
     },
     now
   );
@@ -215,24 +229,36 @@ export async function processCandidate(hit: CandidateInput, ctx: CandidateContex
   }
 
   const { profile } = ctx;
-  const assessment = await deps.ai.assessProspect({
-    profile: {
-      offer: profile.offer,
-      target: profile.target,
-      fitSignals: profile.fitSignals,
-      exclusionSignals: profile.exclusionSignals,
-      messageGuidance: profile.messageGuidance,
-      links: profile.links,
-      language: profile.language
-    },
-    brand: ctx.brand,
-    candidate: {
-      url: hit.url,
-      pagesText: visit.pages.map((page) => `${page.url}\n${pageText(page.html)}`).join("\n\n"),
-      email: best.email,
-      emailKind: best.kind
-    }
-  });
+  let assessment: Awaited<ReturnType<DiscoverDeps["ai"]["assessProspect"]>>;
+  try {
+    assessment = await deps.ai.assessProspect({
+      profile: {
+        offer: profile.offer,
+        target: profile.target,
+        fitSignals: profile.fitSignals,
+        exclusionSignals: profile.exclusionSignals,
+        messageGuidance: profile.messageGuidance,
+        links: profile.links,
+        language: profile.language
+      },
+      brand: ctx.brand,
+      candidate: {
+        url: hit.url,
+        pagesText: visit.pages.map((page) => `${page.url}\n${pageText(page.html)}`).join("\n\n"),
+        email: best.email,
+        emailKind: best.kind
+      }
+    });
+  } catch (error) {
+    // A provider or schema failure sets this candidate aside for good (its scoring is spent); the run goes on.
+    console.error("prospect_assessment_failed", {
+      name: error instanceof Error ? error.name : "unknown",
+      code: errorCode(error)
+    });
+    const signals: ProspectSignals = { matched: [], excluded: [] };
+    await update({ status: "AUTO_DISCARDED", reason: ASSESSMENT_FAILED_REASON, signals, email: best.email, emailKind: best.kind });
+    return "failed";
+  }
 
   const signals: ProspectSignals = { matched: assessment.matched, excluded: assessment.excluded };
   const assessed = {
@@ -359,8 +385,15 @@ export async function runProspectingForSite(siteId: string, deps: DiscoverDeps):
       return false;
     };
 
+    // CSV rows for a domain the workspace emailed in the last 30 days stay QUEUED but out of today's window, so they
+    // never crowd out newer rows; they come back once the 30 days pass.
+    const recentlyEmailed = await db.prospectSentHash.findMany({
+      where: { workspaceId: ctx.workspaceId, sentAt: { gte: new Date(now.getTime() - RESEND_AFTER_DAYS * DAY_MS) } },
+      distinct: ["domain"],
+      select: { domain: true }
+    });
     const queuedRows = await db.prospect.findMany({
-      where: { siteProjectId: siteId, status: "QUEUED" },
+      where: { siteProjectId: siteId, status: "QUEUED", domain: { notIn: recentlyEmailed.map((row) => row.domain) } },
       orderBy: { createdAt: "asc" },
       take: dailyLimit,
       select: { name: true, websiteUrl: true }

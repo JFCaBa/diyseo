@@ -1098,6 +1098,8 @@ export const pt: Messages = {
       message: "Mensagem",
       words: "Palavras: {count} / 120",
       appendedNote: "No fim são acrescentadas a tua assinatura e uma ligação para cancelar a subscrição.",
+      assessmentFailed: "A IA não conseguiu avaliar este site, por isso foi posto de lado.",
+      copyFailed: "Não foi possível copiar. Seleciona o texto e copia-o à mão.",
       save: "Guardar",
       saved: "Guardado.",
       send: "Enviar",
@@ -1215,6 +1217,7 @@ export const pt: Messages = {
       disconnect: "Desligar",
       confirmDisconnect: "Desligar este servidor de email?",
       yesDisconnect: "Sim, desligar",
+      cancel: "Cancelar",
       disconnected: "Servidor de email desligado.",
       host: "Servidor SMTP",
       hostPlaceholder: "smtp.example.com",
@@ -1431,6 +1434,7 @@ export const pt: Messages = {
     mailReplyToInvalid: "Escreve um email de resposta válido ou deixa-o vazio.",
     draftSubjectLength: "Escreve um assunto com até 120 caracteres.",
     draftSubjectDeceptive: "O assunto não pode começar por Re:, Fwd: ou Fw:.",
+    draftSubjectOneLine: "O assunto tem de caber numa só linha.",
     draftBodyLength: "Escreve uma mensagem com até 1200 caracteres.",
     draftBodyWords: "A mensagem pode ter no máximo 120 palavras.",
     prospectOfferRequired: "Descreve o que ofereces.",
@@ -1474,7 +1478,9 @@ export const pt: Messages = {
     prospectNotClaimable: "Este cliente potencial já não pode ser enviado.",
     prospectSuppressed: "Este endereço está na lista de exclusão.",
     prospectSameText: "Este mesmo texto já foi enviado a este negócio. Altera a mensagem.",
-    prospectNoVerifiedMail: "Liga e verifica o teu servidor de correio antes de enviar."
+    prospectNoVerifiedMail: "Liga e verifica o teu servidor de correio antes de enviar.",
+    mailSettingsChanged: "As definições do email mudaram durante o teste. Envia um novo email de teste.",
+    prospectScoringLimit: "Foi atingido o limite diário de IA para clientes potenciais, tenta de novo amanhã."
   }
 
 };

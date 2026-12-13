@@ -452,6 +452,63 @@ test("QUEUED CSV rows are processed first and reused; on quota they stay QUEUED"
   assert.equal(await statusOf(starter, stuck), "QUEUED");
 });
 
+test("an AI failure on a QUEUED row sets it aside as AUTO_DISCARDED and the run goes on to search", { skip }, async () => {
+  const ws = await workspace();
+  const s = await site(ws);
+  const [broken, good] = [d("broken"), d("good")];
+  await prospect(s, ws, broken, { status: "QUEUED", source: "CSV" });
+  const { deps, searches, assessed } = fakes({
+    hits: (_q, page) => (page === 1 ? [hit(good)] : []),
+    pages: { [`https://${broken}`]: `<p>info@${broken}</p>`, [`https://${good}/`]: `<p>info@${good}</p>` },
+    // No fake assessment for the QUEUED row: the fake AI throws for it.
+    fit: { [`https://${good}/`]: assessment(80) }
+  });
+
+  const logged: unknown[][] = [];
+  const original = console.error;
+  console.error = (...args: unknown[]) => void logged.push(args);
+  let result;
+  try {
+    result = await discover.runProspectingForSite(s, deps);
+  } finally {
+    console.error = original;
+  }
+
+  assert.equal(result.stoppedBy, undefined);
+  assert.equal(result.drafted, 1);
+  assert.ok(searches.length > 0);
+  assert.deepEqual(assessed, [`https://${broken}`, `https://${good}/`]);
+  const row = await prisma.prospect.findUniqueOrThrow({ where: { siteProjectId_domain: { siteProjectId: s, domain: broken } } });
+  assert.equal(row.status, "AUTO_DISCARDED");
+  assert.equal(row.reason, "assessment_failed");
+  assert.equal(row.countedAt, null);
+  assert.equal(await statusOf(s, good), "NEW");
+  // Only the error's name (and code) is logged, never its message.
+  assert.deepEqual(logged, [["prospect_assessment_failed", { name: "Error", code: undefined }]]);
+});
+
+test("recently emailed QUEUED rows do not take the daily window from a newer QUEUED row", { skip }, async () => {
+  const ws = await workspace();
+  const s = await site(ws, { dailyLimit: 2, lastRunAt: new Date() });
+  const [old1, old2, fresh] = [d("old1"), d("old2"), d("fresh")];
+  for (const [i, domain] of [old1, old2].entries()) {
+    await prospect(s, ws, domain, { status: "QUEUED", source: "CSV", createdAt: new Date(Date.now() - (10 - i) * DAY) });
+    await prisma.prospectSentHash.create({ data: { workspaceId: ws, domain, bodyHash: "h", sentAt: new Date(Date.now() - 5 * DAY) } });
+  }
+  await prospect(s, ws, fresh, { status: "QUEUED", source: "CSV" });
+  const { deps, visits } = fakes({
+    pages: { [`https://${fresh}`]: `<p>info@${fresh}</p>` },
+    fit: { [`https://${fresh}`]: assessment(80) }
+  });
+
+  const result = await discover.runProspectingForSite(s, deps);
+  assert.equal(result.drafted, 1);
+  assert.deepEqual(visits, [`https://${fresh}`]);
+  assert.equal(await statusOf(s, fresh), "NEW");
+  assert.equal(await statusOf(s, old1), "QUEUED");
+  assert.equal(await statusOf(s, old2), "QUEUED");
+});
+
 test("claimDueSite: two concurrent claims, one gets the site; leased or unacknowledged sites are not due", { skip }, async () => {
   const ws = await workspace();
   const due = await site(ws, { runLeaseUntil: null });

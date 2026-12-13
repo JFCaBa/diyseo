@@ -1094,6 +1094,8 @@ export const fr: Messages = {
       message: "Message",
       words: "Mots : {count} / 120",
       appendedNote: "Votre signature et un lien de désinscription sont ajoutés à la fin.",
+      assessmentFailed: "L'IA n'a pas pu évaluer ce site, il a donc été écarté.",
+      copyFailed: "Impossible de copier. Sélectionnez le texte et copiez-le manuellement.",
       save: "Enregistrer",
       saved: "Enregistré.",
       send: "Envoyer",
@@ -1211,6 +1213,7 @@ export const fr: Messages = {
       disconnect: "Déconnecter",
       confirmDisconnect: "Déconnecter ce serveur de messagerie ?",
       yesDisconnect: "Oui, déconnecter",
+      cancel: "Annuler",
       disconnected: "Serveur de messagerie déconnecté.",
       host: "Serveur SMTP",
       hostPlaceholder: "smtp.example.com",
@@ -1430,6 +1433,7 @@ export const fr: Messages = {
     mailReplyToInvalid: "Saisissez une adresse de réponse valide, ou laissez le champ vide.",
     draftSubjectLength: "Rédigez un objet de 120 caractères maximum.",
     draftSubjectDeceptive: "L'objet ne peut pas commencer par Re:, Fwd: ou Fw:.",
+    draftSubjectOneLine: "L'objet doit tenir sur une seule ligne.",
     draftBodyLength: "Rédigez un message de 1200 caractères maximum.",
     draftBodyWords: "Le message peut contenir au maximum 120 mots.",
     prospectOfferRequired: "Décrivez ce que vous proposez.",
@@ -1473,6 +1477,8 @@ export const fr: Messages = {
     prospectNotClaimable: "Ce prospect ne peut plus être envoyé.",
     prospectSuppressed: "Cette adresse figure sur la liste d'exclusion.",
     prospectSameText: "Ce texte exact a déjà été envoyé à cette entreprise. Modifiez le message.",
-    prospectNoVerifiedMail: "Connectez et vérifiez votre serveur de messagerie avant d'envoyer."
+    prospectNoVerifiedMail: "Connectez et vérifiez votre serveur de messagerie avant d'envoyer.",
+    mailSettingsChanged: "Les réglages de messagerie ont changé pendant le test. Envoyez un nouvel e-mail de test.",
+    prospectScoringLimit: "La limite quotidienne d'IA pour les prospects est atteinte, réessayez demain."
   }
 };

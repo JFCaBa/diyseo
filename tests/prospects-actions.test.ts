@@ -126,6 +126,9 @@ test("ProspectDraftSchema refuses deceptive or long subjects and long bodies", (
   assert.equal(ProspectDraftSchema.safeParse(draft).success, true);
   assert.equal(ProspectDraftSchema.safeParse({ ...draft, subject: "Re: vuestro blog" }).success, false);
   assert.equal(ProspectDraftSchema.safeParse({ ...draft, subject: "FWD: x" }).success, false);
+  assert.equal(ProspectDraftSchema.safeParse({ ...draft, subject: "Una idea\r\nBcc: x@evil.test" }).success, false);
+  assert.equal(ProspectDraftSchema.safeParse({ ...draft, subject: "Una idea\npara ti" }).success, false);
+  assert.equal(ProspectDraftSchema.safeParse({ ...draft, subject: "Una idea para ti\n" }).data?.subject, "Una idea para ti");
   assert.equal(ProspectDraftSchema.safeParse({ ...draft, subject: "x".repeat(121) }).success, false);
   assert.equal(ProspectDraftSchema.safeParse({ ...draft, body: "x".repeat(1201) }).success, false);
   assert.equal(ProspectDraftSchema.safeParse({ ...draft, body: "palabra ".repeat(121) }).success, false);
@@ -167,4 +170,42 @@ test("every static message lib/prospect-actions.ts returns is in the errors cata
   assert.ok(messages.length >= 25);
   const catalog = new Set<string>(Object.values(en.errors));
   assert.deepEqual(messages.filter((message) => !catalog.has(message)), []);
+});
+
+// The actions need a signed-in session, so these check their structure in the source (like the catalog test above).
+async function actionSource(name: string) {
+  const { readFileSync } = await import("node:fs");
+  const source = readFileSync("lib/prospect-actions.ts", "utf8");
+  const start = source.indexOf(`export async function ${name}(`);
+  assert.ok(start >= 0, name);
+  const end = source.indexOf("\nexport ", start + 1);
+  return source.slice(start, end < 0 ? undefined : end);
+}
+
+test("importProspectsCsvAction is owner-only", async () => {
+  const body = await actionSource("importProspectsCsvAction");
+  assert.match(body, /await ownerOrNull\(\);\n\s+if \(!owner\) return fail\(OWNER_ONLY\);/);
+  assert.doesNotMatch(body, /memberOrNull/);
+});
+
+test("regenerateProspectDraftAction reserves a scoring before the AI call and maps a refusal", async () => {
+  const body = await actionSource("regenerateProspectDraftAction");
+  const reserve = body.indexOf("await reserveScoring(");
+  assert.ok(reserve > 0);
+  assert.ok(reserve < body.indexOf(".assessProspect("));
+  assert.match(body, /if \(!reserved\) return fail\(SCORING_LIMIT\);/);
+});
+
+test("sendProspectAction: a mail that cannot be built finishes the claim as not sent", async () => {
+  const body = await actionSource("sendProspectAction");
+  const build = body.slice(body.indexOf("buildOutgoingMail("));
+  const guarded = build.slice(0, build.indexOf("await sendMail("));
+  assert.match(body, /try \{\n\s+mail = buildOutgoingMail\(/);
+  assert.match(guarded, /catch \{[\s\S]*await finishProspectSend\(mine, \{ sent: false, error: RETRY \}\);[\s\S]*return fail\(RETRY\);/);
+});
+
+test("testMailConnectionAction reports settings that changed during the test instead of success", async () => {
+  const body = await actionSource("testMailConnectionAction");
+  assert.match(body, /const \{ count \} = await prisma\.siteMailConnection\.updateMany\(/);
+  assert.match(body, /if \(count === 0\) return fail\(MAIL_SETTINGS_CHANGED\);/);
 });

@@ -59,7 +59,7 @@ test("redirects to an IP, a port or a non-http scheme are cross-host", async () 
     const { fetchOnce, calls } = stub({ "https://ejemplo.es/": { status: 302, location } });
     const result = await visitCandidate("https://ejemplo.es", { fetchOnce });
     assert.deepEqual(result, { ok: false, reason: "cross_host_redirect" }, location);
-    assert.equal(calls.length, 1, location);
+    assert.deepEqual(calls.map((c) => c.url), ["https://ejemplo.es/robots.txt", "https://ejemplo.es/"], location);
   }
 });
 
@@ -71,7 +71,8 @@ test("robots Disallow: / for * refuses the visit", async () => {
   const result = await visitCandidate("https://ejemplo.es", { fetchOnce });
 
   assert.deepEqual(result, { ok: false, reason: "robots" });
-  assert.ok(calls.every((c) => !c.url.endsWith("/contacto")));
+  // robots.txt is read first, so a disallowed home page is never fetched.
+  assert.deepEqual(calls.map((c) => c.url), ["https://ejemplo.es/robots.txt"]);
 });
 
 test("robots for DIYSEO-Prospect covering a contact path skips that page only", async () => {
@@ -141,7 +142,8 @@ test("four same-domain redirects are unreachable", async () => {
     "https://ejemplo.es/d": { status: 200, body: "home" }
   });
   assert.deepEqual(await visitCandidate("https://ejemplo.es", { fetchOnce }), { ok: false, reason: "unreachable" });
-  assert.equal(calls.length, 4);
+  // robots.txt, then the home page and its three redirects.
+  assert.equal(calls.length, 5);
 });
 
 test("three same-domain redirects are followed", async () => {
@@ -196,7 +198,7 @@ test("an https chain never redirects back to http on the same domain", async () 
     "http://www.ejemplo.es/": { status: 200, body: "home" }
   });
   assert.deepEqual(await visitCandidate("https://ejemplo.es", { fetchOnce }), { ok: false, reason: "cross_host_redirect" });
-  assert.equal(calls.length, 1);
+  assert.deepEqual(calls.map((c) => c.url), ["https://ejemplo.es/robots.txt", "https://ejemplo.es/"]);
 });
 
 test("parseRobots handles a ~1 MB file of unique rules in linear time", () => {

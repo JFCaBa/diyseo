@@ -70,6 +70,9 @@ export function SiteMailConnectionForm({ siteId, isOwner, sender, settings }: Pr
                   <button type="button" className={danger} disabled={pending} onClick={() => run(disconnectMailAction, new FormData(), t("prospects.mail.disconnected"))}>
                     {t("prospects.mail.yesDisconnect")}
                   </button>
+                  <button type="button" className={secondary} onClick={() => setConfirmDisconnect(false)}>
+                    {t("prospects.mail.cancel")}
+                  </button>
                 </>
               ) : (
                 <button type="button" className={danger} onClick={() => setConfirmDisconnect(true)}>

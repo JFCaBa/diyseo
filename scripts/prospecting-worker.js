@@ -27,73 +27,109 @@ function resolveBaseUrl() {
   return `http://127.0.0.1:${port}`;
 }
 
-const baseUrl = resolveBaseUrl();
-const cronSecret = process.env.CRON_SECRET?.trim();
-const intervalMinutes = parsePositiveInteger(process.env.PROSPECTING_INTERVAL_MINUTES, DEFAULT_INTERVAL_MINUTES);
-const intervalMs = intervalMinutes * 60 * 1000;
+// A tick gives up after this many failed calls in a row (the server is down or erroring on every site).
+const MAX_CONSECUTIVE_FAILURES = 3;
 
-if (!cronSecret) {
-  console.error("[prospecting-worker] CRON_SECRET is not configured. Worker cannot start.");
-  process.exit(1);
-}
-
-const endpoint = `${baseUrl}${CRON_ROUTE}`;
-let running = false;
-
-/** One POST; returns whether another site is due ("unknown" when the call failed). */
-async function runOnce() {
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${cronSecret}`
-    },
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-  });
-
-  const body = await response.text();
-
-  if (!response.ok) {
-    console.error(
-      `[prospecting-worker] Request failed with ${response.status} ${response.statusText}: ${body.slice(0, 500)}`
-    );
-    return "unknown";
-  }
-
-  console.log(`[prospecting-worker] Run succeeded: ${body.slice(0, 500)}`);
-
-  try {
-    return JSON.parse(body).more === true;
-  } catch {
-    return "unknown";
-  }
-}
-
-async function tick() {
-  if (running) {
-    console.warn("[prospecting-worker] Previous run still in progress. Skipping this interval.");
-    return;
-  }
-
-  running = true;
-
-  try {
-    for (let call = 0; call < MAX_CALLS_PER_TICK; call++) {
-      // A failed or timed-out call does not end the tick: the next call claims the next due site.
-      let more = "unknown";
-      try {
-        more = await runOnce();
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        console.error(`[prospecting-worker] Request error: ${message}`);
-      }
-      if (more === false) break;
+/**
+ * One tick: calls `runOnce` while it reports more due sites, up to `maxCalls`. A 5xx, a timeout or a network error
+ * does not end the tick by itself (the next call claims the next due site), but a 4xx (bad secret, missing route:
+ * every call would fail the same way) or `maxConsecutiveFailures` failures in a row do.
+ * `runOnce` resolves to { more: boolean } or { failed: true, status?: number }.
+ */
+async function runTick(runOnce, { maxCalls = MAX_CALLS_PER_TICK, maxConsecutiveFailures = MAX_CONSECUTIVE_FAILURES, log = console } = {}) {
+  let failures = 0;
+  for (let call = 0; call < maxCalls; call++) {
+    let outcome;
+    try {
+      outcome = await runOnce();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      log.error(`[prospecting-worker] Request error: ${message}`);
+      outcome = { failed: true };
     }
-  } finally {
-    running = false;
+
+    if (!outcome.failed) {
+      failures = 0;
+      if (!outcome.more) return;
+      continue;
+    }
+
+    if (outcome.status >= 400 && outcome.status < 500) {
+      log.error(`[prospecting-worker] Stopping this tick after a ${outcome.status} response.`);
+      return;
+    }
+    failures++;
+    if (failures >= maxConsecutiveFailures) {
+      log.error(`[prospecting-worker] Stopping this tick after ${failures} failed calls in a row.`);
+      return;
+    }
   }
 }
 
-console.log(`[prospecting-worker] Starting. Endpoint=${endpoint} Interval=${intervalMinutes}m`);
+function main() {
+  const baseUrl = resolveBaseUrl();
+  const cronSecret = process.env.CRON_SECRET?.trim();
+  const intervalMinutes = parsePositiveInteger(process.env.PROSPECTING_INTERVAL_MINUTES, DEFAULT_INTERVAL_MINUTES);
+  const intervalMs = intervalMinutes * 60 * 1000;
 
-tick();
-setInterval(tick, intervalMs);
+  if (!cronSecret) {
+    console.error("[prospecting-worker] CRON_SECRET is not configured. Worker cannot start.");
+    process.exit(1);
+  }
+
+  const endpoint = `${baseUrl}${CRON_ROUTE}`;
+  let running = false;
+
+  /** One POST: { more } when it succeeded, { failed, status } otherwise. */
+  async function runOnce() {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${cronSecret}`
+      },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+    });
+
+    const body = await response.text();
+
+    if (!response.ok) {
+      console.error(
+        `[prospecting-worker] Request failed with ${response.status} ${response.statusText}: ${body.slice(0, 500)}`
+      );
+      return { failed: true, status: response.status };
+    }
+
+    console.log(`[prospecting-worker] Run succeeded: ${body.slice(0, 500)}`);
+
+    try {
+      return { more: JSON.parse(body).more === true };
+    } catch {
+      return { failed: true };
+    }
+  }
+
+  async function tick() {
+    if (running) {
+      console.warn("[prospecting-worker] Previous run still in progress. Skipping this interval.");
+      return;
+    }
+
+    running = true;
+    try {
+      await runTick(runOnce);
+    } finally {
+      running = false;
+    }
+  }
+
+  console.log(`[prospecting-worker] Starting. Endpoint=${endpoint} Interval=${intervalMinutes}m`);
+
+  tick();
+  setInterval(tick, intervalMs);
+}
+
+module.exports = { runTick };
+
+if (require.main === module) {
+  main();
+}

@@ -20,6 +20,8 @@ type Props = {
   manual: ManualSending;
   /** Prospecting is set up and acknowledged for the site (the CSV import needs it). */
   ready: boolean;
+  /** Only the owner can import a CSV list. */
+  canImport: boolean;
 };
 
 const btn = "inline-flex items-center justify-center rounded-2xl px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50";
@@ -63,7 +65,7 @@ function CsvImport({ siteId }: { siteId: string }) {
   );
 }
 
-export function ProspectsInbox({ siteId, lists, counts, queued, unknown, sender, manual, ready }: Props) {
+export function ProspectsInbox({ siteId, lists, counts, queued, unknown, sender, manual, ready, canImport }: Props) {
   const t = useT();
   const router = useRouter();
   const [tab, setTab] = useState<InboxTab>("review");
@@ -151,7 +153,7 @@ export function ProspectsInbox({ siteId, lists, counts, queued, unknown, sender,
         )}
       </details>
 
-      {ready ? <CsvImport siteId={siteId} /> : null}
+      {ready && canImport ? <CsvImport siteId={siteId} /> : null}
     </div>
   );
 }

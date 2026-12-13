@@ -129,8 +129,27 @@ function parseStart(input: string): URL | null {
 
 const isOk = (status: number) => status >= 200 && status < 300;
 
+type Robots = { host: string; disallow: string[] };
+
 /**
- * Visits a candidate business site: home, its robots.txt, then up to 3
+ * The Disallow rules of `base`'s host (its robots.txt, following same-domain
+ * redirects), and the host they were read from. Missing or unreachable
+ * robots.txt allows everything.
+ */
+async function readRobots(get: typeof fetchOnce, base: URL, domain: string, deadline: number): Promise<Robots> {
+  try {
+    const robots = await getFollowing(get, new URL(`${base.protocol}//${base.hostname}/robots.txt`), domain, deadline, "text/plain");
+    if (robots.kind === "response") {
+      return { host: robots.url.hostname, disallow: isOk(robots.status) ? parseRobots(robots.body) : [] };
+    }
+  } catch {
+    // Unreachable robots.txt allows the visit.
+  }
+  return { host: base.hostname, disallow: [] };
+}
+
+/**
+ * Visits a candidate business site: its robots.txt, home, then up to 3
  * contact pages, all under one 8 s deadline. Every hop stays on the
  * candidate's registrable domain, and every connection goes through the
  * public-address check in `fetchOnce`.
@@ -147,13 +166,21 @@ export async function visitCandidate(url: string, deps: VisitDeps = {}): Promise
   const now = deps.now ?? Date.now;
   const deadline = now() + DEADLINE_MS;
 
+  // robots.txt is read before anything else: when it disallows `/`, nothing else is fetched.
+  let robots = await readRobots(get, start, domain, deadline);
+  // Robots of a host govern its paths; hops on a sibling host (apex vs www)
+  // are checked against the same rules.
+  const allowed = (target: URL) => !robots.disallow.some((prefix) => pathOf(target).startsWith(prefix));
+  if (!allowed(new URL("/", start))) return { ok: false, reason: "robots" };
+
   let home: Followed;
   try {
-    home = await getFollowing(get, new URL(`${start.protocol}//${start.hostname}/`), domain, deadline, "text/html");
+    home = await getFollowing(get, new URL(`${start.protocol}//${start.hostname}/`), domain, deadline, "text/html", allowed);
   } catch {
     return { ok: false, reason: "unreachable" };
   }
 
+  if (home.kind === "blocked") return { ok: false, reason: "robots" };
   if (home.kind === "cross_host") return { ok: false, reason: "cross_host_redirect" };
   if (home.kind !== "response") return { ok: false, reason: "unreachable" };
   if (!isOk(home.status)) return { ok: false, reason: "bad_status" };
@@ -161,20 +188,10 @@ export async function visitCandidate(url: string, deps: VisitDeps = {}): Promise
   const finalUrl = home.url;
   const finalHost = finalUrl.hostname;
 
-  let disallow: string[] = [];
-  if (now() < deadline) {
-    try {
-      const robots = await getFollowing(get, new URL(`${finalUrl.protocol}//${finalHost}/robots.txt`), domain, deadline, "text/plain");
-      if (robots.kind === "response" && isOk(robots.status)) disallow = parseRobots(robots.body);
-    } catch {
-      // Missing or unreachable robots.txt allows the visit.
-    }
+  // The home page settled on another host (e.g. www): its own robots.txt governs from here on.
+  if (finalHost !== robots.host && now() < deadline) {
+    robots = await readRobots(get, finalUrl, domain, deadline);
   }
-
-  // Robots of the canonical host govern its paths; hops on a sibling host
-  // (apex vs www) are checked against the same rules.
-  const allowed = (target: URL) => !disallow.some((prefix) => pathOf(target).startsWith(prefix));
-
   if (!allowed(new URL("/", finalUrl)) || !allowed(finalUrl)) {
     return { ok: false, reason: "robots" };
   }

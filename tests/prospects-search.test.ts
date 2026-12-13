@@ -49,3 +49,25 @@ test("web + maps: filters directories, no-url, dedupes by domain", async () => {
 test("non-200 rejects with ProviderHttpError", async () => {
   await assert.rejects(searchCandidates("a", opts, { apiKey: "k", fetch: stub(500) }), ProviderHttpError);
 });
+
+test("serperPost aborts a request that hangs past its timeout", async () => {
+  const { serperPost } = await import("@/lib/serper");
+  const signals: (AbortSignal | null | undefined)[] = [];
+  const hanging = ((_url: string, init: RequestInit) => {
+    signals.push(init.signal);
+    return new Promise((_resolve, reject) => {
+      init.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+    });
+  }) as unknown as typeof fetch;
+
+  await assert.rejects(serperPost("search", { q: "x" }, { apiKey: "k", fetch: hanging, timeoutMs: 20 }), (e: Error) => e.name === "TimeoutError");
+  // The default applies a signal too; null leaves the request without one.
+  const ok = ((_url: string, init: RequestInit) => {
+    signals.push(init.signal);
+    return Promise.resolve(Response.json({}));
+  }) as unknown as typeof fetch;
+  await serperPost("search", { q: "x" }, { apiKey: "k", fetch: ok });
+  await serperPost("search", { q: "x" }, { apiKey: "k", fetch: ok, timeoutMs: null });
+  assert.ok(signals[1] instanceof AbortSignal);
+  assert.equal(signals[2], undefined);
+});

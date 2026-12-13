@@ -31,13 +31,13 @@ export async function isSuppressed(db: SuppressionDb, workspaceId: string, value
 type UnsubscribeTarget = { workspaceId: string; email: string | null; domain: string; sentVia: string | null };
 
 /**
- * Inserts the unsubscribe rows for a prospect. Global (`workspaceId` null) only when its email went (or is going) out
- * over SMTP; any other channel suppresses only inside its own workspace, so a token holder cannot poison the global
- * list. Values are sorted so two overlapping inserts take their index locks in the same order.
+ * Inserts the unsubscribe rows for a prospect. Global (`workspaceId` null) only when its email went out over SMTP
+ * (and `workspaceOnly` is not set); any other channel suppresses only inside its own workspace, so a token holder
+ * cannot poison the global list. Values are sorted so two overlapping inserts take their index locks in the same order.
  */
-export async function insertUnsubscribeRows(tx: Prisma.TransactionClient, p: UnsubscribeTarget) {
+export async function insertUnsubscribeRows(tx: Prisma.TransactionClient, p: UnsubscribeTarget, opts: { workspaceOnly?: boolean } = {}) {
   const values = (p.email ? suppressionValuesFor({ email: p.email, domain: p.domain }) : [p.domain.trim().toLowerCase()]).sort();
-  const workspaceId = p.sentVia === "SMTP" ? null : p.workspaceId;
+  const workspaceId = p.sentVia === "SMTP" && !opts.workspaceOnly ? null : p.workspaceId;
   // ON CONFLICT DO NOTHING without a target also covers the partial unique index on global values.
   await tx.prospectSuppression.createMany({
     data: values.map((value) => ({ workspaceId, value, kind: value.includes("@") ? "EMAIL" : "DOMAIN", reason: "UNSUBSCRIBE" as const })),
@@ -48,8 +48,8 @@ export async function insertUnsubscribeRows(tx: Prisma.TransactionClient, p: Uns
 /**
  * Handles an unsubscribe link. Idempotent: duplicates are skipped and `unsubscribedAt` keeps its first value.
  * `sentVia` is written at claim time, so the channel is known even while the send is in flight. A SENDING prospect
- * keeps its status (so the send can still be recorded); the finish step then marks it SUPPRESSED and, for SMTP,
- * ensures the global rows. Runs under the workspace lock, like the send steps, so the two never interleave.
+ * keeps its status (so the send can still be recorded) and gets workspace rows only, since the email may never go
+ * out; the finish step then marks it SUPPRESSED and, once SMTP accepted the message, adds the global rows. Runs under the workspace lock, like the send steps, so the two never interleave.
  */
 export async function addUnsubscribe(token: string, now: Date = new Date()): Promise<"done" | "not_found"> {
   const found = await prisma.prospect.findUnique({ where: { unsubscribeToken: token }, select: { workspaceId: true } });
@@ -63,7 +63,7 @@ export async function addUnsubscribe(token: string, now: Date = new Date()): Pro
     });
     if (!prospect) return "not_found";
 
-    await insertUnsubscribeRows(tx, prospect);
+    await insertUnsubscribeRows(tx, prospect, { workspaceOnly: prospect.status === "SENDING" });
     await tx.prospect.updateMany({
       where: { id: prospect.id, unsubscribedAt: null },
       data: prospect.status === "SENDING" ? { unsubscribedAt: now } : { status: "SUPPRESSED", unsubscribedAt: now }

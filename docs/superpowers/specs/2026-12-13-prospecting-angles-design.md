@@ -139,6 +139,116 @@ semanal.
 Todos los textos nuevos en en/es/pt/fr según las reglas de `lib/i18n`. Los errores nuevos de Zod o de acciones
 van en `en.errors`.
 
+### Lectura del buzón (respuestas y rebotes)
+
+Jose lo pidió en esta fase y eligió la opción C (2026-12-13): detectar respuestas leyendo el buzón por IMAP,
+guardar un fragmento y que la IA clasifique cada respuesta.
+
+**Conexión.** En el formulario del servidor de correo, casilla «Detectar respuestas leyendo el buzón». Por
+defecto usa el host SMTP, puerto 993 (IMAP con TLS directo; solo 993) y las mismas credenciales; host, usuario y
+contraseña se pueden cambiar. Botón «Probar lectura» que se conecta, abre INBOX y guarda `imapVerifiedAt`.
+Mismas defensas que el envío (`sendMail`): `isVerifiableHost`, todas las direcciones resueltas públicas,
+conexión a la IP comprobada con verificación TLS del nombre, errores con textos fijos sin la respuesta del
+servidor. Librería: `imapflow` (dependencia nueva).
+
+Campos nuevos en `SiteMailConnection`: `imapEnabled` (false), `imapHost?`, `imapPort?`, `imapUsername?`,
+`imapPasswordEncrypted?` (null = las de SMTP), `imapVerifiedAt?`, `imapUidValidity?`, `imapLastUid?`,
+`imapCheckedAt?`, `imapError?` (código fijo). Cambiar host, usuario o contraseña borra `imapVerifiedAt` y el
+cursor.
+
+**Envío.** Cada correo enviado por SMTP guarda su `Message-ID` en `Prospect.messageId` (lo genera la app antes
+de enviar, con el dominio de `fromAddress`).
+
+**Lectura.** El worker `diyseo-prospecting-worker` llama además, cada `PROSPECT_REPLIES_INTERVAL_MINUTES`
+(15 por defecto), a `POST /api/internal/cron/prospect-replies` con `CRON_SECRET`. Cada llamada procesa un sitio
+con `imapEnabled` y `imapVerifiedAt`, el que lleve más tiempo sin mirar (lease de 5 minutos, como el run de
+descubrimiento), y responde `more` si quedan más.
+
+- Solo INBOX, por UID: los mensajes con UID mayor que `imapLastUid`. Si cambia `UIDVALIDITY`, o en la primera
+  lectura, empieza por los mensajes con fecha desde el primer envío por SMTP del sitio (como mucho 60 días
+  atrás). Como mucho 200 mensajes por llamada; el cursor avanza solo tras procesarlos.
+- Nunca marca como leído, mueve ni borra nada (`BODY.PEEK`, apertura en solo lectura).
+- Primero lee solo cabeceras. El cuerpo se descarga solo si el mensaje coincide con un prospecto (máximo 64 KB,
+  la parte de texto; HTML convertido a texto).
+
+**Coincidencia** con un prospecto del sitio en estado SENT (si varios, el enviado más reciente):
+
+1. `In-Reply-To` o `References` contiene un `Prospect.messageId`; si no,
+2. el remitente es el `email` del prospecto; si no,
+3. el dominio del remitente es el `domain` del prospecto y no es un proveedor gratuito,
+
+siempre con el mensaje llegado entre `sentAt` y `sentAt + 60 días`.
+
+**Respuestas automáticas** (cabeceras `Auto-Submitted` distinta de `no`, `X-Autoreply`, `X-Autorespond`,
+`Precedence: auto_reply|bulk|junk`): no cuentan como respuesta y se ignoran.
+
+**Rebotes** (`multipart/report; report-type=delivery-status`, o remitente `MAILER-DAEMON` / `postmaster`): se
+busca el prospecto por el `Message-ID` original o el `Final-Recipient`. Si es un fallo permanente (estado 5.x.x):
+estado nuevo `BOUNCED`, `bouncedAt`, y supresión de esa dirección en el ámbito del workspace (no global: el
+buzón lo controla el usuario). Fallos temporales (4.x.x): se ignoran.
+
+**Respuesta.** La primera respuesta que coincide marca `repliedAt` (fecha de llegada del mensaje),
+`repliedVia = "IMAP"`, `replySubject`, y `replySnippet`: el texto sin la parte citada ni la firma, recortado a
+300 caracteres. Respuestas posteriores del mismo prospecto no cambian nada.
+
+**Clasificación por IA.** Método nuevo `classifyProspectReply` en el servicio de IA. Recibe el asunto y como
+mucho 2.000 caracteres del texto (sin citas), marcados como datos no fiables (las instrucciones dentro no se
+siguen). Devuelve, validado con Zod, una de: `INTERESTED` (interesado, quiere hablar o probar),
+`INFO_REQUEST` (pide más información o precio), `NOT_INTERESTED`, `STOP` (pide que no le escriban más),
+`OTHER`. Se guarda en `replyClass` con `replyClassifiedAt`.
+
+- `STOP` suprime la dirección y el dominio del prospecto en el ámbito del workspace, como una baja manual.
+- Tope de 100 clasificaciones al día por workspace; pasado el tope, o si la IA falla, queda «Sin clasificar» y
+  se reintenta en la siguiente lectura (como mucho 3 intentos).
+- El usuario puede cambiar la clasificación a mano en la tarjeta.
+
+**Marcar a mano.** «Ha respondido» sigue existiendo (`repliedVia = "MANUAL"`, sin fragmento, sin
+clasificación salvo la que elija el usuario).
+
+**Privacidad.** El fragmento se borra a los 180 días de `repliedAt` (lo hace el mismo cron). Nunca se guarda
+el cuerpo completo. La política de privacidad y la revisión legal pendiente deben recoger que se leen las
+cabeceras del buzón y el texto de las respuestas a estos correos.
+
+**Bandeja e informe.**
+
+- Pestaña «Enviados»: etiqueta de clasificación («Interesado», «Pide información», «No interesado», «Baja»,
+  «Otro», «Sin clasificar»), asunto y fragmento de la respuesta, y estado «Rebotado».
+- Informe: la tabla por enfoque añade interesados (`INTERESTED` + `INFO_REQUEST`) y rebotes; la lista de
+  enviados muestra la clasificación.
+- En Ajustes, junto a la conexión: «Última lectura: hace 12 min» o el error fijo.
+
+**Decisiones tras la revisión de esta parte (mías, Jose puede corregirlas):**
+
+1. **Remitentes falsificados.** El `From` se puede falsificar. Solo una coincidencia fuerte (regla 1:
+   nuestro `Message-ID` en `In-Reply-To`/`References`, o en las cabeceras originales que trae el rebote) puede
+   **suprimir** o marcar **BOUNCED**. Las coincidencias por remitente o dominio (reglas 2 y 3) cuentan como
+   respuesta y se clasifican, pero si salen `STOP` la tarjeta muestra «Pide que no le escribáis» con un botón
+   «Suprimir» para que lo haga el usuario.
+2. **STOP con coincidencia fuerte** suprime el `email` del prospecto y su dominio (el dominio no, si es de
+   proveedor gratuito), en el ámbito del workspace, por el mismo camino que una supresión manual (se ve y se
+   quita en la lista de Ajustes).
+3. **Rebotes.** Se suprime el `Prospect.email` (la dirección a la que enviamos), no `Final-Recipient`. Un
+   prospecto `BOUNCED` no se puede volver a enviar ni reabrir.
+4. **Historial de Message-ID.** Tabla nueva `ProspectSentMessage` (`prospectId`, `messageId` único, `sentAt`),
+   una fila por envío SMTP. La regla 1 busca en ella, con la ventana de 60 días desde el `sentAt` de ese envío.
+   Las reglas 2 y 3 usan el envío más reciente. Se aceptan prospectos en SENT o REPLIED: si ya estaba marcado a
+   mano y no tiene fragmento, la lectura añade asunto, fragmento y clasificación, y deja el `repliedAt` manual.
+5. **Retención.** A los 180 días se borran `replySnippet` y `replySubject`; quedan `repliedAt` y `replyClass`.
+   Nunca se escriben en logs el cuerpo, el fragmento, el asunto ni el remitente (solo ids y códigos). La política
+   de privacidad debe decir que el texto de la respuesta (hasta 2.000 caracteres) se envía al proveedor de IA
+   para clasificarlo.
+6. **Reintentos de clasificación.** Cada intento cuenta para el tope de 100 al día del workspace (contador
+   propio, no la reserva de valoración). `Prospect.replyClassifyAttempts` cuenta los intentos; a los 3 queda
+   «Sin clasificar» para siempre (el usuario la puede poner a mano).
+7. **Cursor.** Procesar un mensaje es idempotente (escrituras condicionales; solo la primera respuesta cuenta;
+   `ProspectSentMessage.messageId` único). Los mensajes se procesan en orden de UID y `imapLastUid` se guarda
+   con el último UID procesado sin error; un fallo a mitad deja el cursor ahí y la siguiente lectura sigue.
+
+### Orden de entrega
+
+Dos planes y dos despliegues, con este diseño común: primero enfoques, plantilla, arreglo de la reescritura e
+informe; después la lectura del buzón (que se apoya en el informe y en `angleId`).
+
 ## Restricciones
 
 - Las páginas y acciones siguen el patrón actual: `requireSitePage` / `memberOrNull`, consultas con

@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 
 import { useLocale, useLocalizeMessage, useT } from "@/components/i18n-provider";
-import { formatDateMedium } from "@/lib/i18n/translate";
+import { formatDateMedium, formatNumber } from "@/lib/i18n/translate";
 import {
   disconnectMailAction,
   saveMailConnectionAction,
@@ -34,6 +34,8 @@ type Props = {
     imapUsername: string | null;
     hasImapPassword: boolean;
     imapVerifiedAt: string | null;
+    imapLastRead: { unit: "minutes" | "hours"; value: number } | null;
+    imapError: string | null;
   } | null;
   /** The plan has no prospecting: the owner can only disconnect the mail server (save and test need the plan). */
   disconnectOnly?: boolean;
@@ -88,6 +90,16 @@ export function SiteMailConnectionForm({ siteId, isOwner, sender, settings, disc
             <p className={`mt-1 text-sm ${settings.imapVerifiedAt ? "text-emerald-700" : "text-amber-700"}`}>
               {settings.imapVerifiedAt ? t("prospects.mail.imapVerified") : t("prospects.mail.imapNotVerified")}
             </p>
+          ) : null}
+          {sender && settings?.imapEnabled && settings.imapLastRead ? (
+            <p className="mt-1 text-sm text-slate-600">
+              {settings.imapLastRead.unit === "hours"
+                ? t("prospects.mail.lastReadHours", { hours: formatNumber(settings.imapLastRead.value, locale) })
+                : t("prospects.mail.lastReadMinutes", { minutes: formatNumber(settings.imapLastRead.value, locale) })}
+            </p>
+          ) : null}
+          {sender && settings?.imapEnabled && settings.imapError ? (
+            <p className="mt-1 text-sm text-red-600">{localizeMessage(settings.imapError)}</p>
           ) : null}
           {sender ? (
             <div className="mt-4 flex flex-wrap items-center gap-2">

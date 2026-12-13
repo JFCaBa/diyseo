@@ -69,7 +69,7 @@ export default async function ProspectsReportPage({ params, searchParams }: Pros
         ...scope,
         OR: [{ sentAt: inWindow }, { repliedAt: inWindow }, { unsubscribedAt: inWindow }]
       },
-      select: { angleId: true, sentAt: true, repliedAt: true, unsubscribedAt: true }
+      select: { angleId: true, sentAt: true, repliedAt: true, unsubscribedAt: true, replyClass: true, bouncedAt: true }
     }),
     prisma.prospectAngle.findMany({ where: { siteProjectId: siteId, siteProject: { workspaceId } }, select: { id: true, name: true } }),
     prisma.prospect.count({ where: sentInWindow })
@@ -86,7 +86,9 @@ export default async function ProspectsReportPage({ params, searchParams }: Pros
       angleId: true,
       sentAt: true,
       repliedAt: true,
-      unsubscribedAt: true
+      unsubscribedAt: true,
+      replyClass: true,
+      bouncedAt: true
     },
     orderBy: [{ sentAt: "desc" }, { id: "desc" }],
     skip: (page - 1) * SENT_PAGE_SIZE,
@@ -97,10 +99,21 @@ export default async function ProspectsReportPage({ params, searchParams }: Pros
   const angleNames = new Map(angles.map((a) => [a.id, a.name]));
   const angleLabel = (id: string | null) => (id ? (angleNames.get(id) ?? t("prospects.report.noAngle")) : t("prospects.report.noAngle"));
   const hasNext = page * SENT_PAGE_SIZE < sentTotal;
-  const rowStatus = (p: { repliedAt: Date | null; unsubscribedAt: Date | null }) =>
-    p.repliedAt
-      ? t("prospects.report.statusReplied")
-      : p.unsubscribedAt
+  const classLabels: Record<string, string> = {
+    INTERESTED: t("prospects.card.classInterested"),
+    INFO_REQUEST: t("prospects.card.classInfoRequest"),
+    NOT_INTERESTED: t("prospects.card.classNotInterested"),
+    STOP: t("prospects.card.classStop"),
+    OTHER: t("prospects.card.classOther")
+  };
+  const rowStatus = (p: { repliedAt: Date | null; unsubscribedAt: Date | null; replyClass: string | null; bouncedAt: Date | null }) =>
+    p.bouncedAt
+      ? t("prospects.report.statusBounced")
+      : p.repliedAt
+        ? p.replyClass && classLabels[p.replyClass]
+          ? `${t("prospects.report.statusReplied")} (${classLabels[p.replyClass]})`
+          : t("prospects.report.statusReplied")
+        : p.unsubscribedAt
         ? t("prospects.report.statusUnsubscribed")
         : t("prospects.report.statusSent");
   const top = topMatchedSignals(repliedSignals.map((p) => p.signals));
@@ -174,6 +187,8 @@ export default async function ProspectsReportPage({ params, searchParams }: Pros
                   <th className="py-2 pr-4">{t("prospects.report.colAngle")}</th>
                   <th className="py-2 pr-4">{t("prospects.report.colSent")}</th>
                   <th className="py-2 pr-4">{t("prospects.report.colReplied")}</th>
+                  <th className="py-2 pr-4">{t("prospects.report.colInterested")}</th>
+                  <th className="py-2 pr-4">{t("prospects.report.colBounced")}</th>
                   <th className="py-2 pr-4">{t("prospects.report.colUnsubscribed")}</th>
                   <th className="py-2">{t("prospects.report.colReplyRate")}</th>
                 </tr>
@@ -184,6 +199,8 @@ export default async function ProspectsReportPage({ params, searchParams }: Pros
                     <td className="py-2 pr-4 text-ink">{angleLabel(c.angleId)}</td>
                     <td className="py-2 pr-4">{formatNumber(c.sent, locale)}</td>
                     <td className="py-2 pr-4">{formatNumber(c.replied, locale)}</td>
+                    <td className="py-2 pr-4">{formatNumber(c.interested, locale)}</td>
+                    <td className="py-2 pr-4">{formatNumber(c.bounced, locale)}</td>
                     <td className="py-2 pr-4">{formatNumber(c.unsubscribed, locale)}</td>
                     <td className={c.fewData ? "py-2 text-slate-400" : "py-2 font-semibold text-ink"}>
                       {formatNumber(c.replyRate, locale, { style: "percent", maximumFractionDigits: 1 })}

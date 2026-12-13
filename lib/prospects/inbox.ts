@@ -1,3 +1,4 @@
+import type { ReplyClassValue } from "@/lib/validations";
 import { RESEND_AFTER_DAYS, type ProspectStatus } from "@/lib/prospects/rules";
 
 /** A prospect's status as the inbox shows it: SENDING older than 5 minutes is UNKNOWN (`effectiveProspectStatus`). */
@@ -10,7 +11,7 @@ export const INBOX_TABS: readonly InboxTab[] = ["review", "sent", "discarded", "
 /** Stored statuses behind each tab (QUEUED rows are only counted: the worker has not visited them yet). */
 export const TAB_STATUSES: Record<InboxTab, ProspectStatus[]> = {
   review: ["NEW", "FAILED", "SENDING"],
-  sent: ["SENT", "REPLIED"],
+  sent: ["SENT", "REPLIED", "BOUNCED"],
   discarded: ["DISCARDED", "AUTO_DISCARDED", "SUPPRESSED"],
   noEmail: ["NO_EMAIL"]
 };
@@ -72,4 +73,27 @@ export function topMatchedSignals(values: unknown[], limit = 5): Array<{ signal:
     }
   }
   return [...counts.values()].sort((a, b) => b.count - a.count || a.signal.localeCompare(b.signal)).slice(0, limit);
+}
+
+export type ReplyView = { class: ReplyClassValue | null; subject: string | null; snippet: string | null; weakStop: boolean };
+
+const REPLY_CLASSES: readonly string[] = ["INTERESTED", "INFO_REQUEST", "NOT_INTERESTED", "STOP", "OTHER"];
+
+/** What the card shows of a reply, or null when there is none. A weak STOP (matched by sender or domain only) is never applied by itself: the user presses "Suppress". */
+export function replyViewOf(p: {
+  repliedAt: Date | null;
+  replyClass: string | null;
+  replySubject: string | null;
+  replySnippet: string | null;
+  replyMatch: string | null;
+}): ReplyView | null {
+  if (!p.repliedAt) return null;
+  const replyClass = p.replyClass && REPLY_CLASSES.includes(p.replyClass) ? (p.replyClass as ReplyClassValue) : null;
+  return { class: replyClass, subject: p.replySubject, snippet: p.replySnippet, weakStop: replyClass === "STOP" && p.replyMatch === "WEAK" };
+}
+
+/** How long ago the mailbox was last read, computed on the server so the client never needs its own clock. */
+export function lastReadAgo(checkedAt: Date, now: Date): { unit: "minutes" | "hours"; value: number } {
+  const minutes = Math.max(0, Math.floor((now.getTime() - checkedAt.getTime()) / 60_000));
+  return minutes >= 60 ? { unit: "hours", value: Math.floor(minutes / 60) } : { unit: "minutes", value: minutes };
 }

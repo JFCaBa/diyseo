@@ -48,21 +48,26 @@ export type AngleCohort = {
   sent: number;
   replied: number;
   unsubscribed: number;
+  /** Replies classified INTERESTED or INFO_REQUEST. */
+  interested: number;
+  bounced: number;
   replyRate: number;
   fewData: boolean;
 };
 
-export function angleCohorts(rows: Array<Stamps & { angleId: string | null }>, now: Date): AngleCohort[] {
+export function angleCohorts(rows: Array<Stamps & { angleId: string | null; replyClass?: string | null; bouncedAt?: Date | null }>, now: Date): AngleCohort[] {
   const start = reportWindowStart(now).getTime();
-  const byAngle = new Map<string | null, { sent: number; replied: number; unsubscribed: number }>();
+  const byAngle = new Map<string | null, { sent: number; replied: number; unsubscribed: number; interested: number; bounced: number }>();
   for (const row of rows) {
     if (!row.sentAt) continue;
     const time = row.sentAt.getTime();
     if (time < start || time > now.getTime()) continue;
-    const entry = byAngle.get(row.angleId) ?? { sent: 0, replied: 0, unsubscribed: 0 };
+    const entry = byAngle.get(row.angleId) ?? { sent: 0, replied: 0, unsubscribed: 0, interested: 0, bounced: 0 };
     entry.sent += 1;
     if (row.repliedAt) entry.replied += 1;
     if (row.unsubscribedAt) entry.unsubscribed += 1;
+    if (row.replyClass === "INTERESTED" || row.replyClass === "INFO_REQUEST") entry.interested += 1;
+    if (row.bouncedAt) entry.bounced += 1;
     byAngle.set(row.angleId, entry);
   }
   return [...byAngle.entries()]

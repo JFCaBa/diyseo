@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { angleViewOf, canWriteAgain, inboxTab, reportSince, sortForReview, topMatchedSignals } from "@/lib/prospects/inbox";
+import { angleViewOf, canWriteAgain, inboxTab, reportSince, lastReadAgo, replyViewOf, sortForReview, topMatchedSignals } from "@/lib/prospects/inbox";
 import { MAILTO_MAX_LENGTH, manualEmailClipboard, manualEmailText, prospectMailto } from "@/lib/prospects/mailto";
 
 const DAY = 24 * 60 * 60_000;
@@ -157,4 +157,31 @@ test("angleViewOf returns the angle or null", () => {
   assert.deepEqual(angleViewOf("a1", names), { id: "a1", name: "Price" });
   assert.equal(angleViewOf(null, names), null);
   assert.equal(angleViewOf("gone", names), null);
+});
+
+test("replyViewOf is null without repliedAt and flags only a weak STOP", () => {
+  const base = { repliedAt: null, replyClass: null, replySubject: null, replySnippet: null, replyMatch: null };
+  assert.equal(replyViewOf(base), null);
+  const at = new Date("2026-12-01T00:00:00Z");
+  assert.deepEqual(replyViewOf({ ...base, repliedAt: at, replyClass: "STOP", replyMatch: "WEAK", replySubject: "Re: hi", replySnippet: "no" }), {
+    class: "STOP",
+    subject: "Re: hi",
+    snippet: "no",
+    weakStop: true
+  });
+  assert.equal(replyViewOf({ ...base, repliedAt: at, replyClass: "STOP", replyMatch: "STRONG" })?.weakStop, false);
+  assert.equal(replyViewOf({ ...base, repliedAt: at, replyClass: "OTHER", replyMatch: "WEAK" })?.weakStop, false);
+  assert.equal(replyViewOf({ ...base, repliedAt: at })?.class, null);
+});
+
+test("BOUNCED is listed under the sent tab", () => {
+  assert.equal(inboxTab("BOUNCED"), "sent");
+});
+
+test("lastReadAgo gives minutes below an hour and hours from 60 minutes", () => {
+  const now = new Date("2026-12-13T12:00:00Z");
+  assert.deepEqual(lastReadAgo(new Date("2026-12-13T11:55:00Z"), now), { unit: "minutes", value: 5 });
+  assert.deepEqual(lastReadAgo(new Date("2026-12-13T12:00:30Z"), now), { unit: "minutes", value: 0 });
+  assert.deepEqual(lastReadAgo(new Date("2026-12-13T11:00:00Z"), now), { unit: "hours", value: 1 });
+  assert.deepEqual(lastReadAgo(new Date("2026-12-13T08:30:00Z"), now), { unit: "hours", value: 3 });
 });

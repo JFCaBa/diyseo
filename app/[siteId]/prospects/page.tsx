@@ -9,7 +9,7 @@ import { getT, getUiLocale } from "@/lib/i18n/server";
 import { formatNumber } from "@/lib/i18n/translate";
 import { prisma } from "@/lib/prisma";
 import { footerLang } from "@/lib/prospects/footer";
-import { angleViewOf, canWriteAgain, INBOX_TABS, sortForReview, TAB_STATUSES, type InboxTab } from "@/lib/prospects/inbox";
+import { angleViewOf, canWriteAgain, INBOX_TABS, replyViewOf, sortForReview, TAB_STATUSES, type InboxTab } from "@/lib/prospects/inbox";
 import { isAbsoluteAppOrigin, unsubscribePageUrl } from "@/lib/prospects/outgoing";
 import { prospectAllowance } from "@/lib/prospects/quota";
 import { ASSESSMENT_FAILED_REASON, effectiveProspectStatus, UNKNOWN_AFTER_MS } from "@/lib/prospects/rules";
@@ -38,7 +38,13 @@ const SELECT = {
   sentVia: true,
   updatedAt: true,
   unsubscribeToken: true,
-  angleId: true
+  angleId: true,
+  repliedAt: true,
+  replyClass: true,
+  replySubject: true,
+  replySnippet: true,
+  replyMatch: true,
+  bouncedAt: true
 } as const;
 
 export default async function ProspectsPage({ params }: ProspectsPageProps) {
@@ -124,6 +130,8 @@ export default async function ProspectsPage({ params }: ProspectsPageProps) {
       sentVia: p.sentVia,
       canWriteAgain: canWriteAgain({ status, sentAt: p.sentAt }, now),
       angle: angleViewOf(p.angleId, angleNames),
+      reply: replyViewOf(p),
+      bouncedAt: p.bouncedAt?.toISOString() ?? null,
       // The token only leaves the server for a manual send of a draft.
       unsubscribeUrl: manual && draft ? unsubscribePageUrl(appOrigin, p.unsubscribeToken) : null
     };

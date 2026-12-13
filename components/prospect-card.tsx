@@ -13,9 +13,11 @@ import {
   resolveUnknownProspectAction,
   saveProspectDraftAction,
   sendProspectAction,
+  setProspectReplyClassAction,
+  suppressProspectReplyAction,
   type ProspectActionResult
 } from "@/lib/prospect-actions";
-import type { DisplayStatus } from "@/lib/prospects/inbox";
+import type { DisplayStatus, ReplyView } from "@/lib/prospects/inbox";
 import type { FooterLang } from "@/lib/prospects/footer";
 import { manualEmailClipboard, prospectMailto } from "@/lib/prospects/mailto";
 
@@ -37,6 +39,9 @@ export type ProspectView = {
   canWriteAgain: boolean;
   /** The outreach angle the draft was written with (may be archived), or null. */
   angle: { id: string; name: string } | null;
+  /** The reply found in the mailbox or marked by hand, or null. */
+  reply: ReplyView | null;
+  bouncedAt: string | null;
   /** Only set for drafts when the site has no verified mail connection: the footer link of a manual send. */
   unsubscribeUrl: string | null;
 };
@@ -65,6 +70,8 @@ function form(values: Record<string, string>) {
   for (const [k, v] of Object.entries(values)) fd.set(k, v);
   return fd;
 }
+
+const REPLY_CLASSES = ["INTERESTED", "INFO_REQUEST", "NOT_INTERESTED", "STOP", "OTHER"] as const;
 
 function wordCount(text: string) {
   return text.split(/\s+/).filter(Boolean).length;
@@ -118,6 +125,14 @@ export function ProspectCard({ siteId, prospect, sender, manual, angles }: Props
   const currentAngleId = angles.some((a) => a.id === prospect.angle?.id) ? (prospect.angle?.id ?? "") : (angles[0]?.id ?? "");
   const [angleId, setAngleId] = useState(currentAngleId);
   useEffect(() => setAngleId(currentAngleId), [currentAngleId]);
+
+  const classText: Record<(typeof REPLY_CLASSES)[number], string> = {
+    INTERESTED: t("prospects.card.classInterested"),
+    INFO_REQUEST: t("prospects.card.classInfoRequest"),
+    NOT_INTERESTED: t("prospects.card.classNotInterested"),
+    STOP: t("prospects.card.classStop"),
+    OTHER: t("prospects.card.classOther")
+  };
 
   const editable = (prospect.status === "NEW" || prospect.status === "FAILED") && Boolean(prospect.email);
   const dirty = subject !== prospect.subject || body !== prospect.body;
@@ -227,6 +242,38 @@ export function ProspectCard({ siteId, prospect, sender, manual, angles }: Props
             ? t("prospects.card.sentManuallyOn", { date: formatDateMedium(prospect.sentAt, locale) })
             : t("prospects.card.sentOn", { date: formatDateMedium(prospect.sentAt, locale) })}
         </p>
+      ) : null}
+
+      {prospect.reply ? (
+        <div className="rounded-2xl border border-line px-4 py-3 text-sm text-ink">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-xs font-semibold uppercase tracking-[0.15em] text-slate-500">{t("prospects.card.replyHeading")}</p>
+            <select
+              aria-label={t("prospects.card.classSelect")}
+              value={prospect.reply.class ?? ""}
+              disabled={pending}
+              onChange={(e) => run(setProspectReplyClassAction, { replyClass: e.target.value })}
+              className="rounded-2xl border border-line bg-white px-3 py-1 text-xs"
+            >
+              {prospect.reply.class === null ? <option value="">{t("prospects.card.classNone")}</option> : null}
+              {REPLY_CLASSES.map((c) => (
+                <option key={c} value={c}>
+                  {classText[c]}
+                </option>
+              ))}
+            </select>
+          </div>
+          {prospect.reply.subject ? <p className="mt-2 font-semibold">{prospect.reply.subject}</p> : null}
+          {prospect.reply.snippet ? <p className="mt-1 whitespace-pre-line text-slate-700">{prospect.reply.snippet}</p> : null}
+          {prospect.reply.weakStop ? (
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-amber-900">
+              <span>{t("prospects.card.weakStop")}</span>
+              <button type="button" className={secondary} disabled={pending} onClick={() => run(suppressProspectReplyAction, {}, t("prospects.card.suppressed"))}>
+                {t("prospects.card.suppress")}
+              </button>
+            </div>
+          ) : null}
+        </div>
       ) : null}
 
       <div className="flex flex-wrap items-center gap-2">

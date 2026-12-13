@@ -15,6 +15,8 @@ import { buildAssessmentContext, errorLogFields, loadCandidateContext, siteScori
 import { footerLang } from "@/lib/prospects/footer";
 import { IMAP_PORT, ImapConnectError, effectiveImap, imapSettingsChanged, openInbox } from "@/lib/prospects/imap";
 import { imapDeps } from "@/lib/prospects/imap-transport";
+import { setReplyClass } from "@/lib/prospects/reply-classify";
+import { suppressReplyStop } from "@/lib/prospects/replies-db";
 import { newMessageId } from "@/lib/prospects/reply-rules";
 import { buildOutgoingMail, isAbsoluteAppOrigin } from "@/lib/prospects/outgoing";
 import { profileSiteDefaults } from "@/lib/prospects/profile-defaults";
@@ -32,6 +34,7 @@ import {
   ProspectDraftSchema,
   ProspectIdSchema,
   ProspectProfileSchema,
+  ProspectReplyClassSchema,
   ProspectRewriteSchema,
   ResolveUnknownProspectSchema,
   SiteIdSchema,
@@ -39,6 +42,7 @@ import {
   SuppressionEntrySchema,
   parseSuppressionEntry
 } from "@/lib/validations";
+import { lockWorkspace } from "@/lib/quota";
 import { requireOwner, requireWorkspace } from "@/lib/workspace-context";
 import { findSiteInWorkspace } from "@/lib/workspace-guards";
 
@@ -714,9 +718,61 @@ export async function markProspectRepliedAction(formData: FormData): Promise<Pro
 
   const scope = { id: prospectId, siteProjectId: siteId, workspaceId: member.workspaceId };
   const { count } = replied
-    ? await prisma.prospect.updateMany({ where: { ...scope, status: "SENT" }, data: { status: "REPLIED", repliedAt: new Date() } })
-    : await prisma.prospect.updateMany({ where: { ...scope, status: "REPLIED" }, data: { status: "SENT", repliedAt: null } });
+    ? await prisma.prospect.updateMany({ where: { ...scope, status: "SENT" }, data: { status: "REPLIED", repliedAt: new Date(), repliedVia: "MANUAL" } })
+    : await prisma.prospect.updateMany({
+        where: { ...scope, status: "REPLIED" },
+        // Unmarking clears every reply field, so a wrong detection can always be corrected.
+        data: {
+          status: "SENT",
+          repliedAt: null,
+          repliedVia: null,
+          replyMatch: null,
+          replySubject: null,
+          replySnippet: null,
+          replyClass: null,
+          replyClassifiedAt: null,
+          replyClassifyAttempts: 0
+        }
+      });
   if (count === 0) return fail(PROSPECT_CHANGED);
+  revalidateProspects(siteId);
+  return { ok: true };
+}
+
+export async function setProspectReplyClassAction(formData: FormData): Promise<ProspectActionResult> {
+  const member = await memberOrNull();
+  if (!member) return fail(NOT_FOUND);
+  const ids = ProspectIdSchema.safeParse(fields(formData));
+  const cls = ProspectReplyClassSchema.safeParse(fields(formData));
+  if (!ids.success || !cls.success) return fail(NOT_FOUND);
+  const { siteId, prospectId } = ids.data;
+  if (!(await findSiteInWorkspace(siteId, member.workspaceId))) return fail(NOT_FOUND);
+  const done = await setReplyClass({ siteId, workspaceId: member.workspaceId, prospectId, replyClass: cls.data.replyClass });
+  if (!done) return fail(PROSPECT_CHANGED);
+  revalidateProspects(siteId);
+  return { ok: true };
+}
+
+/** A weak STOP (matched by sender or domain only) is never suppressed on its own: the user confirms it here. */
+export async function suppressProspectReplyAction(formData: FormData): Promise<ProspectActionResult> {
+  const member = await memberOrNull();
+  if (!member) return fail(NOT_FOUND);
+  const parsed = ProspectIdSchema.safeParse(fields(formData));
+  if (!parsed.success) return fail(NOT_FOUND);
+  const { siteId, prospectId } = parsed.data;
+  if (!(await findSiteInWorkspace(siteId, member.workspaceId))) return fail(NOT_FOUND);
+
+  const done = await prisma.$transaction(async (tx) => {
+    await lockWorkspace(tx, member.workspaceId);
+    const prospect = await tx.prospect.findFirst({
+      where: { id: prospectId, siteProjectId: siteId, workspaceId: member.workspaceId, replyClass: "STOP", replyMatch: "WEAK", status: { in: ["SENT", "REPLIED"] } },
+      select: { email: true, domain: true }
+    });
+    if (!prospect) return false;
+    await suppressReplyStop(tx, { workspaceId: member.workspaceId, email: prospect.email ?? "", domain: prospect.domain }, "MANUAL");
+    return true;
+  });
+  if (!done) return fail(PROSPECT_CHANGED);
   revalidateProspects(siteId);
   return { ok: true };
 }

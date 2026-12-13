@@ -1136,7 +1136,18 @@ export const pt: Messages = {
       markReplied: "Marcar como respondido",
       undoReplied: "Não respondeu",
       writeAgain: "Voltar a escrever",
-      reopened: "De volta a Por rever."
+      reopened: "De volta a Por rever.",
+      classInterested: "Interessado",
+      classInfoRequest: "Pede informações",
+      classNotInterested: "Não interessado",
+      classStop: "Cancelamento",
+      classOther: "Outro",
+      classNone: "Sem classificação",
+      classSelect: "Classe da resposta",
+      replyHeading: "A resposta dele",
+      weakStop: "Pede que não lhe escrevam",
+      suppress: "Suprimir",
+      suppressed: "Adicionado à lista de supressão."
     },
     csv: {
       title: "Importar a tua própria lista (CSV)",
@@ -1166,6 +1177,8 @@ export const pt: Messages = {
       colReplied: "Responderam",
       colUnsubscribed: "Cancelamentos",
       colReplyRate: "Taxa de resposta",
+      colInterested: "Interessados",
+      colBounced: "Devolvidos",
       fewData: "poucos dados",
       noAngle: "Sem abordagem",
       noAngleData: "Não foi enviado nenhum email nas últimas 8 semanas.",
@@ -1177,6 +1190,7 @@ export const pt: Messages = {
       colStatus: "Estado",
       statusSent: "Enviado",
       statusReplied: "Respondido",
+      statusBounced: "Devolvido",
       statusUnsubscribed: "Cancelado",
       showMore: "Mostrar mais"
     },
@@ -1284,7 +1298,9 @@ export const pt: Messages = {
       imapTest: "Testar leitura",
       imapTested: "Caixa de correio lida com sucesso. A deteção de respostas está pronta.",
       imapVerified: "Leitura verificada",
-      imapNotVerified: "Leitura por verificar"
+      imapNotVerified: "Leitura por verificar",
+      lastReadMinutes: "Última leitura: há {minutes} min",
+      lastReadHours: "Última leitura: há {hours} h"
     },
     suppressions: {
       title: "Lista de não contactar",

@@ -399,3 +399,28 @@ test("regenerateProspectDraftAction never moves a sent prospect to another angle
   assert.match(body, /const chosenAngleId = prospect\.sentAt \? undefined : angleId;/);
   assert.match(body, /\.\.\.\(prospect\.sentAt \? \{\} : \{ angleId: angle\?\.id \?\? null \}\)/);
 });
+
+test("suppressProspectReplyAction suppresses a weak STOP under the workspace lock, as MANUAL", async () => {
+  const body = await actionSource("suppressProspectReplyAction");
+  assert.match(body, /await memberOrNull\(\);/);
+  assert.match(body, /lockWorkspace\(tx, member\.workspaceId\)/);
+  assert.match(body, /suppressReplyStop\(tx, [^)]*"MANUAL"\)/);
+  assert.match(body, /replyClass: "STOP"/);
+  assert.match(body, /replyMatch: "WEAK"/);
+  assert.match(body, /siteProjectId: siteId/);
+  assert.match(body, /workspaceId: member\.workspaceId/);
+});
+
+test("setProspectReplyClassAction is a member action over setReplyClass", async () => {
+  const body = await actionSource("setProspectReplyClassAction");
+  assert.match(body, /await memberOrNull\(\);/);
+  assert.match(body, /setReplyClass\(/);
+});
+
+test("markProspectRepliedAction marks as MANUAL and unmarking clears every reply field", async () => {
+  const body = await actionSource("markProspectRepliedAction");
+  assert.match(body, /repliedVia: "MANUAL"/);
+  for (const field of ["repliedAt", "repliedVia", "replyMatch", "replySubject", "replySnippet", "replyClass", "replyClassifiedAt", "replyClassifyAttempts"]) {
+    assert.match(body, new RegExp(`${field}: (null|0)`), field);
+  }
+});

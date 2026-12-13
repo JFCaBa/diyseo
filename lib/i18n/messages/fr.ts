@@ -1132,7 +1132,18 @@ export const fr: Messages = {
       markReplied: "Marquer comme ayant répondu",
       undoReplied: "N'a pas répondu",
       writeAgain: "Écrire à nouveau",
-      reopened: "De retour dans À relire."
+      reopened: "De retour dans À relire.",
+      classInterested: "Intéressé",
+      classInfoRequest: "Demande des informations",
+      classNotInterested: "Pas intéressé",
+      classStop: "Désinscription",
+      classOther: "Autre",
+      classNone: "Non classée",
+      classSelect: "Catégorie de la réponse",
+      replyHeading: "Sa réponse",
+      weakStop: "Demande à ne plus être contacté",
+      suppress: "Supprimer",
+      suppressed: "Ajouté à la liste de suppression."
     },
     csv: {
       title: "Importer votre propre liste (CSV)",
@@ -1162,6 +1173,8 @@ export const fr: Messages = {
       colReplied: "Réponses",
       colUnsubscribed: "Désinscriptions",
       colReplyRate: "Taux de réponse",
+      colInterested: "Intéressés",
+      colBounced: "Rejetés",
       fewData: "peu de données",
       noAngle: "Aucun angle",
       noAngleData: "Aucun e-mail envoyé au cours des 8 dernières semaines.",
@@ -1173,6 +1186,7 @@ export const fr: Messages = {
       colStatus: "Statut",
       statusSent: "Envoyé",
       statusReplied: "Répondu",
+      statusBounced: "Rejeté",
       statusUnsubscribed: "Désinscrit",
       showMore: "Afficher plus"
     },
@@ -1280,7 +1294,9 @@ export const fr: Messages = {
       imapTest: "Tester la lecture",
       imapTested: "Boîte de réception lue avec succès. La détection des réponses est prête.",
       imapVerified: "Lecture vérifiée",
-      imapNotVerified: "Lecture non vérifiée"
+      imapNotVerified: "Lecture non vérifiée",
+      lastReadMinutes: "Dernière lecture : il y a {minutes} min",
+      lastReadHours: "Dernière lecture : il y a {hours} h"
     },
     suppressions: {
       title: "Liste à ne pas contacter",

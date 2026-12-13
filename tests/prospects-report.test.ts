@@ -62,3 +62,22 @@ test("reportPage", () => {
   assert.equal(reportPage("2", 0), 1);
   assert.equal(reportPage("2", 120), 2);
 });
+
+test("angleCohorts counts interested (INTERESTED, INFO_REQUEST) and bounced among rows sent in the window", () => {
+  const sentAt = d("2026-12-10T00:00:00Z");
+  const cohorts = angleCohorts(
+    [
+      { ...row({ sentAt, repliedAt: sentAt }), replyClass: "INTERESTED", bouncedAt: null },
+      { ...row({ sentAt, repliedAt: sentAt }), replyClass: "INFO_REQUEST", bouncedAt: null },
+      { ...row({ sentAt, repliedAt: sentAt }), replyClass: "OTHER", bouncedAt: null },
+      { ...row({ sentAt }), replyClass: null, bouncedAt: d("2026-12-11T00:00:00Z") },
+      { ...row({ sentAt: d("2026-01-01T00:00:00Z") }), replyClass: "INTERESTED", bouncedAt: d("2026-01-02T00:00:00Z") },
+      { ...row({ sentAt: null, repliedAt: sentAt }), replyClass: "INTERESTED", bouncedAt: sentAt }
+    ],
+    now
+  );
+  assert.equal(cohorts.length, 1);
+  assert.equal(cohorts[0].sent, 4);
+  assert.equal(cohorts[0].interested, 2);
+  assert.equal(cohorts[0].bounced, 1);
+});

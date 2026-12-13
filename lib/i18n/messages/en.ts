@@ -1135,7 +1135,18 @@ export const en = {
       markReplied: "Mark as replied",
       undoReplied: "Not replied",
       writeAgain: "Write again",
-      reopened: "Back in To review."
+      reopened: "Back in To review.",
+      classInterested: "Interested",
+      classInfoRequest: "Asks for information",
+      classNotInterested: "Not interested",
+      classStop: "Unsubscribe request",
+      classOther: "Other",
+      classNone: "Unclassified",
+      classSelect: "Reply class",
+      replyHeading: "Their reply",
+      weakStop: "Asks not to be written to",
+      suppress: "Suppress",
+      suppressed: "Added to the suppression list."
     },
     csv: {
       title: "Import your own list (CSV)",
@@ -1165,6 +1176,8 @@ export const en = {
       colReplied: "Replied",
       colUnsubscribed: "Unsubscribed",
       colReplyRate: "Reply rate",
+      colInterested: "Interested",
+      colBounced: "Bounced",
       fewData: "few data",
       noAngle: "No angle",
       noAngleData: "No emails sent in the last 8 weeks.",
@@ -1176,6 +1189,7 @@ export const en = {
       colStatus: "Status",
       statusSent: "Sent",
       statusReplied: "Replied",
+      statusBounced: "Bounced",
       statusUnsubscribed: "Unsubscribed",
       showMore: "Show more"
     },
@@ -1283,7 +1297,9 @@ export const en = {
       imapTest: "Test reading",
       imapTested: "Mailbox read successfully. Reply detection is ready.",
       imapVerified: "Reading verified",
-      imapNotVerified: "Reading not verified"
+      imapNotVerified: "Reading not verified",
+      lastReadMinutes: "Last read: {minutes} min ago",
+      lastReadHours: "Last read: {hours} h ago"
     },
     suppressions: {
       title: "Do-not-contact list",

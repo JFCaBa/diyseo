@@ -8,6 +8,8 @@ import { SiteMailConnectionForm } from "@/components/site-mail-connection-form";
 import { getT } from "@/lib/i18n/server";
 import { prisma } from "@/lib/prisma";
 import { footerLang } from "@/lib/prospects/footer";
+import { ImapConnectError, type ImapErrorCode } from "@/lib/prospects/imap";
+import { lastReadAgo } from "@/lib/prospects/inbox";
 import { prospectAllowance } from "@/lib/prospects/quota";
 import { DEFAULT_DAILY_LIMIT } from "@/lib/prospects/rules";
 import { requireSitePage } from "@/lib/workspace-context";
@@ -15,6 +17,10 @@ import { requireSitePage } from "@/lib/workspace-context";
 export const dynamic = "force-dynamic";
 
 const SUPPRESSIONS_SHOWN = 100;
+
+function isImapErrorCode(value: string | null): value is ImapErrorCode {
+  return value === "invalid_host" || value === "blocked_address" || value === "auth" || value === "failed";
+}
 
 type ProspectsSettingsPageProps = { params: Promise<{ siteId: string }> };
 
@@ -44,7 +50,9 @@ export default async function ProspectsSettingsPage({ params }: ProspectsSetting
     imapHost: true,
     imapUsername: true,
     imapPasswordEncrypted: true,
-    imapVerifiedAt: true
+    imapVerifiedAt: true,
+    imapCheckedAt: true,
+    imapError: true
   } as const;
   const mailProps = (mail: Prisma.SiteMailConnectionGetPayload<{ select: typeof mailSelect }> | null) => ({
     sender: mail ? { fromName: mail.fromName, fromAddress: mail.fromAddress, verifiedAt: mail.verifiedAt?.toISOString() ?? null } : null,
@@ -61,7 +69,11 @@ export default async function ProspectsSettingsPage({ params }: ProspectsSetting
             imapHost: mail.imapHost,
             imapUsername: mail.imapUsername,
             hasImapPassword: mail.imapPasswordEncrypted !== null,
-            imapVerifiedAt: mail.imapVerifiedAt?.toISOString() ?? null
+            imapVerifiedAt: mail.imapVerifiedAt?.toISOString() ?? null,
+            // Computed here so the browser never needs its own clock (no hydration mismatch).
+            imapLastRead: mail.imapEnabled && mail.imapCheckedAt ? lastReadAgo(mail.imapCheckedAt, new Date()) : null,
+            // A fixed en.errors text, never the server reply.
+            imapError: mail.imapEnabled && isImapErrorCode(mail.imapError) ? new ImapConnectError(mail.imapError).message : null
           }
         : null
   });

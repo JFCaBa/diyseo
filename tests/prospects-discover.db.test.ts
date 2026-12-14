@@ -106,6 +106,8 @@ function assessment(fit: number, extra: Partial<ProspectAssessment> = {}): Prosp
 
 type World = {
   hits?: (query: string, page: number) => SearchHit[];
+  /** Queries whose search throws (a Serper timeout). */
+  failing?: string[];
   pages?: Record<string, string>;
   fit?: Record<string, ProspectAssessment>;
   onAssess?: () => Promise<void>;
@@ -121,6 +123,7 @@ function fakes(world: World) {
     now: () => new Date(),
     search: (async (query: string, opts: { location: string; page: number }) => {
       searches.push({ query, location: opts.location, page: opts.page });
+      if (world.failing?.includes(query)) throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
       return world.hits ? world.hits(query, opts.page) : [];
     }) as unknown as DiscoverDeps["search"],
     visit: (async (u: string): Promise<VisitResult> => {
@@ -924,4 +927,41 @@ test("an archived angle is never chosen", { skip }, async () => {
   assert.deepEqual(angles, ["Live", "Live"]);
   const rows = await prisma.prospect.findMany({ where: { siteProjectId: s, status: "NEW" } });
   assert.deepEqual(rows.map((r) => r.angleId), [live.id, live.id]);
+});
+
+test("a search that times out skips that query for the run; the other queries still draft", { skip }, async () => {
+  const ws = await workspace();
+  const s = await site(ws, { dailyLimit: 1, queries: ["slow", "fast"] });
+  const good = d("good");
+  const { deps, searches } = fakes({
+    failing: ["slow"],
+    hits: (query) => (query === "fast" ? [hit(good)] : []),
+    pages: { [`https://${good}/`]: `<p>info@${good}</p>` },
+    fit: { [`https://${good}/`]: assessment(90) }
+  });
+  const result = await discover.runProspectingForSite(await claimOf(s), deps);
+  assert.equal(result.stoppedBy, "daily");
+  assert.equal(await statusOf(s, good), "NEW");
+  // The failed query is not asked again in the same run, and its cursor does not move.
+  assert.deepEqual(searches.map((c) => `${c.query}:${c.page}`), ["slow:1", "fast:1"]);
+  const profile = await prisma.prospectProfile.findUniqueOrThrow({ where: { siteProjectId: s } });
+  assert.equal((profile.searchCursor as Record<string, number>)["slow|Valencia"], undefined);
+});
+
+test("3 searches in a row that fail stop the run with 'search'", { skip }, async () => {
+  const ws = await workspace();
+  const s = await site(ws, { dailyLimit: 5, queries: ["a", "b", "c", "d"] });
+  const { deps, searches } = fakes({ failing: ["a", "b", "c", "d"] });
+  const result = await discover.runProspectingForSite(await claimOf(s), deps);
+  assert.equal(result.stoppedBy, "search");
+  assert.equal(searches.length, 3);
+});
+
+test("a run whose every search fails says 'search' even before 3 failures (one query, dailyLimit 1)", { skip }, async () => {
+  const ws = await workspace();
+  const s = await site(ws, { dailyLimit: 1, queries: ["only"] });
+  const { deps, searches } = fakes({ failing: ["only"] });
+  const result = await discover.runProspectingForSite(await claimOf(s), deps);
+  assert.equal(result.stoppedBy, "search");
+  assert.equal(searches.length, 1);
 });

@@ -268,7 +268,7 @@ test("with pain points the prompt lists them, gives the objection and asks for t
   assert.ok(positions.every((position) => position >= 0), String(positions));
   assert.deepEqual([...positions].sort((a, b) => a - b), positions);
   assert.ok(prompt.includes("- Use only the pain points listed above; never add others."));
-  assert.match(prompt, /about 140 words and never more than 170/);
+  assert.match(prompt, /about 130 words and never more than 170/);
   assert.match(prompt, /general pattern/);
   assert.match(prompt, /never saying or implying that the recipient has the problem/);
   assert.match(prompt, /patterns seen in similar businesses/);
@@ -331,4 +331,36 @@ test("the draft error messages state the current limits", async () => {
   assert.deepEqual(tooMany.error?.issues.map((issue) => issue.message), [en.errors.draftBodyWords]);
   const aiTooMany = ProspectAssessmentSchema.safeParse({ ...valid, body: "ab ".repeat(DRAFT_MAX_WORDS + 1) });
   assert.match(aiTooMany.error?.issues[0]?.message ?? "", new RegExp(`at most ${DRAFT_MAX_WORDS} words`));
+});
+
+test("over-long cosmetic fields are cut, not rejected; an over-long body says how many words it has", () => {
+  const parsed = ProspectAssessmentSchema.safeParse({
+    ...valid,
+    reason: "r".repeat(400),
+    sizeEvidence: "s".repeat(400),
+    freeEmailEvidence: "f".repeat(400),
+    businessName: "b".repeat(200),
+    matched: Array(12).fill("m"),
+    excluded: Array(11).fill("e")
+  });
+  assert.ok(parsed.success);
+  assert.equal(parsed.data.reason.length, 300);
+  assert.equal(parsed.data.sizeEvidence.length, 300);
+  assert.equal(parsed.data.freeEmailEvidence.length, 300);
+  assert.equal(parsed.data.businessName.length, 120);
+  assert.equal(parsed.data.matched.length, 10);
+  assert.equal(parsed.data.excluded.length, 10);
+
+  const long = ProspectAssessmentSchema.safeParse({ ...valid, body: Array(184).fill("ab").join(" ") });
+  assert.equal(long.success, false);
+  assert.match(long.error!.issues[0]!.message, /body has 184 words but must be at most 170 words\. Rewrite it in about 130 words/);
+});
+
+test("a schema failure is logged with the failing paths only, never the text", async () => {
+  const { errorLogFields } = await import("@/lib/prospects/discover");
+  const failed = ProspectAssessmentSchema.safeParse({ ...valid, body: Array(184).fill("secreto").join(" ") });
+  assert.equal(failed.success, false);
+  const fields = errorLogFields(failed.error);
+  assert.deepEqual(fields, { name: "ZodError", code: undefined, issues: ["body:custom"] });
+  assert.ok(!JSON.stringify(fields).includes("secreto"));
 });

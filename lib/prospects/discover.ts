@@ -1,4 +1,5 @@
 import { Prisma, type PrismaClient, type ProspectProfile, type ProspectStatus } from "@prisma/client";
+import { ZodError } from "zod";
 
 import { getAIGenerationService } from "@/lib/ai";
 import type { AIGenerationService, ProspectAssessmentContext } from "@/lib/ai/types";
@@ -50,8 +51,11 @@ export type RunResult = {
   scored: number;
   drafted: number;
   noEmail: number;
-  /** "ai": MAX_AI_FAILURE_STREAK assessments in a row failed (likely a provider outage); those rows were made retryable. */
-  stoppedBy?: "quota" | "daily" | "scoring" | "deadline" | "ai";
+  /**
+   * "ai": MAX_AI_FAILURE_STREAK assessments in a row failed (likely a provider outage); those rows were made retryable.
+   * "search": MAX_SEARCH_FAILURE_STREAK searches in a row failed.
+   */
+  stoppedBy?: "quota" | "daily" | "scoring" | "deadline" | "ai" | "search";
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -59,6 +63,8 @@ const MAX_PAGE = 5;
 const SEEN_RATIO_TO_ADVANCE = 0.8;
 const DUE_SCAN_PAGE = 100;
 const MAX_AI_FAILURE_STREAK = 3;
+/** Searches in a row that may fail (timeout, provider error) before a run stops; each failed query is skipped. */
+const MAX_SEARCH_FAILURE_STREAK = 3;
 
 export function defaultDiscoverDeps(): DiscoverDeps {
   return {
@@ -92,9 +98,14 @@ function errorCode(error: unknown): string | undefined {
   return typeof code === "string" || typeof code === "number" ? String(code) : undefined;
 }
 
-/** What may be logged about a provider error: its name and code, never its message. */
-export function errorLogFields(error: unknown): { name: string; code: string | undefined } {
-  return { name: error instanceof Error ? error.name : "unknown", code: errorCode(error) };
+/**
+ * What may be logged about a provider error: its name and code, never its message. A schema error adds the paths
+ * and codes of what failed (`body:custom`), which carry no page or draft text.
+ */
+export function errorLogFields(error: unknown): { name: string; code: string | undefined; issues?: string[] } {
+  const fields = { name: error instanceof Error ? error.name : "unknown", code: errorCode(error) };
+  if (error instanceof ZodError) return { ...fields, issues: error.issues.map((issue) => `${issue.path.join(".")}:${issue.code}`) };
+  return fields;
 }
 
 function isExcludedDomain(domain: string, excluded: string[]): boolean {
@@ -479,6 +490,9 @@ export async function runProspectingForSite(claim: SiteClaim, deps: DiscoverDeps
     // Pages fetched within this run move on even when the stored cursor stays, so no page is bought twice per run.
     const nextPage = new Map(pairs.map((pair) => [pair.key, runCursor[pair.key] ?? 1]));
     let active = pairs;
+    const failedPairs = new Set<string>();
+    let searchFailures = 0;
+    let searchSucceeded = false;
     // Counts searchCandidates calls; each one makes 2 Serper requests (web + places).
     const maxCalls = dailyLimit * 2;
     let calls = 0;
@@ -489,7 +503,22 @@ export async function runProspectingForSite(claim: SiteClaim, deps: DiscoverDeps
         if (pastDeadline()) return result;
         const page = nextPage.get(pair.key) ?? 1;
         calls++;
-        const hits = await deps.search(pair.query, { location: pair.location, country: profile.country, language: profile.language, page });
+        let hits: Awaited<ReturnType<DiscoverDeps["search"]>>;
+        try {
+          hits = await deps.search(pair.query, { location: pair.location, country: profile.country, language: profile.language, page });
+        } catch (error) {
+          // A timeout or error on one search drops that query for this run (its cursor stays); several in a row
+          // point at the search provider, so the run stops.
+          console.error("prospect_search_failed", { siteId, ...errorLogFields(error) });
+          failedPairs.add(pair.key);
+          if (++searchFailures >= MAX_SEARCH_FAILURE_STREAK) {
+            result.stoppedBy = "search";
+            return result;
+          }
+          continue;
+        }
+        searchFailures = 0;
+        searchSucceeded = true;
         result.found += hits.length;
 
         const advanced = page >= MAX_PAGE ? 1 : page + 1;
@@ -511,8 +540,10 @@ export async function runProspectingForSite(claim: SiteClaim, deps: DiscoverDeps
           if (stop) return result;
         }
       }
-      active = active.filter((pair) => (nextPage.get(pair.key) ?? 1) <= MAX_PAGE);
+      active = active.filter((pair) => !failedPairs.has(pair.key) && (nextPage.get(pair.key) ?? 1) <= MAX_PAGE);
     }
+    // Every search failed, even if the run ran out of calls or queries before the streak was reached.
+    if (failedPairs.size > 0 && !searchSucceeded) result.stoppedBy = "search";
 
     return result;
   } finally {

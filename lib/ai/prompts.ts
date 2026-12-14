@@ -7,7 +7,7 @@ import type {
   ProspectQueriesContext,
   ProspectReplyContext
 } from "@/lib/ai/types";
-import { DRAFT_MAX_WORDS } from "@/lib/prospects/rules";
+import { DRAFT_MAX_WORDS, DRAFT_TARGET_WORDS } from "@/lib/prospects/rules";
 import { getTranslationLanguageLabel } from "@/lib/translations";
 
 function valueOrFallback(value: string | null | undefined, fallback = "Not provided") {
@@ -343,7 +343,7 @@ export function buildProspectAssessmentSystemPrompt(context: ProspectAssessmentC
     "- freeEmailIsBusiness: true only when the candidate email is on a free provider AND its local part clearly matches the business name; give the evidence in freeEmailEvidence. Otherwise false.",
     "",
     "Draft rules for subject and body:",
-    `- body: aim for about 140 words and never more than ${DRAFT_MAX_WORDS} (at most ${DRAFT_MAX_WORDS} words), plain text, one concrete reference to the recipient's own site taken from its pages, one call to action.`,
+    `- body: about ${DRAFT_TARGET_WORDS} words and never more than ${DRAFT_MAX_WORDS} (at most ${DRAFT_MAX_WORDS} words): count the words before you answer and cut anything that is not needed; plain text, one concrete reference to the recipient's own site taken from its pages, one call to action.`,
     '- Open with the greeting a real person would write in that language, followed by the punctuation that language uses (in Spanish "Hola," never "Hola:"). Add a name only if the pages give the contact\'s name.',
     '- Write in the first person plural on behalf of the business ("we are writing from…"; in Spanish "os escribimos desde…"), never "I am from…".',
     "- End with one easy call to action: reply to this email, a short call, or trying it, using only what the profile says.",

@@ -7,7 +7,7 @@ import { SOCIAL_LIMITS, countHashtags } from "@/lib/social/limits";
 import { PLACEHOLDER_DOMAIN_MESSAGE, isPlaceholderDomain } from "@/lib/site-domain";
 import { isVerifiableHost } from "@/lib/install-methods/site-host";
 import { registrableDomain } from "@/lib/prospects/domain";
-import { DRAFT_MAX_CHARS, DRAFT_MAX_WORDS, MAX_DAILY_LIMIT } from "@/lib/prospects/rules";
+import { DRAFT_MAX_CHARS, DRAFT_MAX_WORDS, DRAFT_TARGET_WORDS, MAX_DAILY_LIMIT } from "@/lib/prospects/rules";
 
 function normalizeGeneratedText(value: string) {
   return value.trim().replace(/\s+/g, " ");
@@ -494,22 +494,37 @@ const painPointsField = z
     return text;
   });
 
+/** Cuts an AI text field to `max` characters instead of rejecting the whole assessment over a cosmetic field. */
+const clipped = (max: number) => z.string().transform((s) => s.slice(0, max));
+const clippedList = z.array(z.string()).transform((list) => list.slice(0, 10));
+
+const wordCount = (text: string) => text.trim().split(/\s+/).filter(Boolean).length;
+
 export const ProspectAssessmentSchema = z.object({
   fit: z.number().int().min(0).max(100),
-  reason: z.string().min(1).max(300),
-  matched: z.array(z.string()).max(10),
-  excluded: z.array(z.string()).max(10),
+  reason: z.string().min(1).transform((s) => s.slice(0, 300)),
+  matched: clippedList,
+  excluded: clippedList,
   size: z.enum(["small", "mid", "large", "unknown"]),
-  sizeEvidence: z.string().max(300),
-  businessName: z.string().max(120),
+  sizeEvidence: clipped(300),
+  businessName: clipped(120),
   freeEmailIsBusiness: z.boolean(),
-  freeEmailEvidence: z.string().max(300),
+  freeEmailEvidence: clipped(300),
   subject: z.string().min(3).max(120).refine((s) => !isDeceptiveSubject(s), "subject must not start with Re:, Fwd: or Fw:"),
+  // The message carries the real count, so the one retry knows how much to cut.
   body: z
     .string()
     .min(20)
     .max(DRAFT_MAX_CHARS)
-    .refine((b) => b.trim().split(/\s+/).filter(Boolean).length <= DRAFT_MAX_WORDS, `body must be at most ${DRAFT_MAX_WORDS} words`)
+    .superRefine((b, ctx) => {
+      const words = wordCount(b);
+      if (words > DRAFT_MAX_WORDS) {
+        ctx.addIssue({
+          code: "custom",
+          message: `body has ${words} words but must be at most ${DRAFT_MAX_WORDS} words. Rewrite it in about ${DRAFT_TARGET_WORDS} words`
+        });
+      }
+    })
 });
 export type ProspectAssessment = z.infer<typeof ProspectAssessmentSchema>;
 

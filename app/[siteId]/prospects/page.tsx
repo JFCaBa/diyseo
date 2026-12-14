@@ -79,7 +79,7 @@ export default async function ProspectsPage({ params }: ProspectsPageProps) {
       orderBy: { position: "asc" },
       select: { id: true, name: true, archivedAt: true }
     }),
-    prisma.prospectProfile.findFirst({ where: site, select: { enabled: true, acknowledgedAt: true, signature: true, language: true } }),
+    prisma.prospectProfile.findFirst({ where: site, select: { enabled: true, acknowledgedAt: true, signature: true, language: true, lastRunAt: true } }),
     prisma.siteMailConnection.findFirst({ where: site, select: { fromName: true, fromAddress: true, verifiedAt: true } }),
     prisma.prospect.groupBy({ by: ["status"], where: scope, _count: { _all: true } }),
     prisma.prospect.count({ where: { ...scope, status: "SENDING", updatedAt: { lt: new Date(now.getTime() - UNKNOWN_AFTER_MS) } } }),
@@ -176,7 +176,10 @@ export default async function ProspectsPage({ params }: ProspectsPageProps) {
         </div>
       ) : null}
 
-      <ProspectsInbox siteId={siteId} lists={byTab} counts={counts} queued={queued} unknown={unknown} sender={sender} manual={manual} angles={activeAngles} ready={ready} canImport={isOwner} />
+      <ProspectsInbox siteId={siteId} lists={byTab} counts={counts} queued={queued} unknown={unknown} sender={sender} manual={manual} angles={activeAngles} ready={ready} canImport={isOwner}
+        // Only when the worker would claim the site: search on, never run, monthly quota left.
+        firstSearchPending={ready && Boolean(profile?.enabled) && !profile?.lastRunAt && (allowance.limit === null || allowance.used < allowance.limit)}
+      />
     </section>
   );
 }

@@ -1073,6 +1073,7 @@ export const pt: Messages = {
     },
     empty: {
       review: "Nada para rever de momento. Chegam novos candidatos todos os dias enquanto a pesquisa estiver ligada.",
+      reviewFirstSearch: "A primeira pesquisa começa dentro de uma hora. Os rascunhos vão aparecer aqui.",
       sent: "Ainda não enviaste nenhum email.",
       discarded: "Nada descartado.",
       noEmail: "Nenhum."

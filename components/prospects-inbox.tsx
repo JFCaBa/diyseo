@@ -24,6 +24,8 @@ type Props = {
   ready: boolean;
   /** Only the owner can import a CSV list. */
   canImport: boolean;
+  /** Search is on but has never run: the worker picks the site up within the hour. */
+  firstSearchPending: boolean;
 };
 
 const btn = "inline-flex items-center justify-center rounded-2xl px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50";
@@ -67,7 +69,7 @@ function CsvImport({ siteId }: { siteId: string }) {
   );
 }
 
-export function ProspectsInbox({ siteId, lists, counts, queued, unknown, sender, manual, angles, ready, canImport }: Props) {
+export function ProspectsInbox({ siteId, lists, counts, queued, unknown, sender, manual, angles, ready, canImport, firstSearchPending }: Props) {
   const t = useT();
   const router = useRouter();
   const [tab, setTab] = useState<InboxTab>("review");
@@ -87,7 +89,7 @@ export function ProspectsInbox({ siteId, lists, counts, queued, unknown, sender,
   };
   const tabs: InboxTab[] = ["review", "sent", "discarded"];
   const empty: Record<InboxTab, string> = {
-    review: t("prospects.empty.review"),
+    review: firstSearchPending ? t("prospects.empty.reviewFirstSearch") : t("prospects.empty.review"),
     sent: t("prospects.empty.sent"),
     discarded: t("prospects.empty.discarded"),
     noEmail: t("prospects.empty.noEmail")

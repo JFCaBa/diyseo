@@ -1072,6 +1072,7 @@ export const es: Messages = {
     },
     empty: {
       review: "No hay nada que revisar ahora mismo. Llegan candidatos nuevos cada día mientras la búsqueda esté activa.",
+      reviewFirstSearch: "La primera búsqueda empieza en menos de una hora. Los borradores aparecerán aquí.",
       sent: "Aún no has enviado ningún correo.",
       discarded: "No hay nada descartado.",
       noEmail: "Ninguno."

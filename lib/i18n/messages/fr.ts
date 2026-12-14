@@ -1069,6 +1069,7 @@ export const fr: Messages = {
     },
     empty: {
       review: "Rien à relire pour le moment. De nouveaux candidats arrivent chaque jour tant que la recherche est activée.",
+      reviewFirstSearch: "La première recherche démarre dans l'heure. Les brouillons apparaîtront ici.",
       sent: "Aucun e-mail envoyé pour l'instant.",
       discarded: "Rien d'écarté.",
       noEmail: "Aucun."

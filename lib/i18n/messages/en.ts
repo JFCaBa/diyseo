@@ -1072,6 +1072,7 @@ export const en = {
     },
     empty: {
       review: "Nothing to review right now. New candidates arrive every day while the search is on.",
+      reviewFirstSearch: "The first search starts within the hour. Drafts will appear here.",
       sent: "No emails sent yet.",
       discarded: "Nothing discarded.",
       noEmail: "None."
